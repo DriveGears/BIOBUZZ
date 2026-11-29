@@ -26,7 +26,9 @@ public class shooterSubsystem {
     public static final double[] SHOT_DISTANCE_IN = {
             95, 115, 140, 180
     };
-    public static final double[] SHOT_RPM = {
+    public static final double[]
+
+            SHOT_RPM = {
             2850, 2875, 2900, 3100 // 2875, 2900, 2900, 3100
     };
 
