@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.opmodes.testing;
 
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -27,6 +28,8 @@ import java.util.Map;
  *   X              : re-zero pose to the start pose (robot placed at start)
  *   Y + LEFT BUMPER: clear all saved poses
  */
+
+@Disabled
 @TeleOp(name = "Pose Recorder", group = "Testing")
 public class PoseRecorder extends OpMode {
     // Same labels / names used in redAuto. Add more here as needed.
