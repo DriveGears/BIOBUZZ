@@ -68,8 +68,8 @@ public class Constants {
                 c.linearBrakeCoefficients.set(Matrix.diag(0.14, 0.02));
                 c.quadraticBrakeCoefficients.set(Matrix.diag(0.0, 0.0));
 
-                // previously 75.0015; lowered so forward moves plan a lower top speed and can stop in time
-                c.maxAchievableForwardVelocity.set(50.0);
+                // c.maxAchievableForwardVelocity set to 35.0 (approx 3/4 max speed) to prevent overshooting into walls
+                c.maxAchievableForwardVelocity.set(35.0);
                 c.maxAchievableStrafeVelocity.set(56.89789011688528);
                 c.naturalForwardDeceleration.set(39.85089153986496);
                 c.naturalStrafeDeceleration.set(75.34984129868222);
