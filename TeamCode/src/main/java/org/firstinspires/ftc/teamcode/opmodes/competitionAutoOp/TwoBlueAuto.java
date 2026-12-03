@@ -3,10 +3,10 @@ package org.firstinspires.ftc.teamcode.opmodes.competitionAutoOp;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import org.firstinspires.ftc.teamcode.subsystems.turretSubsystem;
 
-@Autonomous(name = "Red Auto (Upward Cell)", group = "Competition")
-public class RedAuto extends biobuzzAuto {
+@Autonomous(name = "Blue Auto (Upward Cell - 2 Tips)", group = "Competition")
+public class TwoBlueAuto extends TwoTipAuto {
     @Override
     protected turretSubsystem.Alliance competitionAlliance() {
-        return turretSubsystem.Alliance.RED;
+        return turretSubsystem.Alliance.BLUE;
     }
 }

@@ -100,7 +100,7 @@ public class turretSubsystem {
      * Physical horizontal separation between the parallel camera and shooter axes.
      * Positive means the Limelight is to the shooter's left when looking forward.
      */
-    public static double CAMERA_LEFT_OF_SHOOTER_IN = 3.5;
+    public static double CAMERA_LEFT_OF_SHOOTER_IN = -3.5; //CHANGED TO - FOR NEW TURRET DESIGN
 
     /**
      * Symmetric bank aim used to reduce backspin. A shooter on the right aims
@@ -1212,8 +1212,8 @@ public class turretSubsystem {
             double headingJumpDeg = Double.isFinite(rawHeadingRad)
                     && Double.isFinite(lastGoodHeadingRad)
                     ? Math.abs(Math.toDegrees(Math.atan2(
-                            Math.sin(rawHeadingRad - lastGoodHeadingRad),
-                            Math.cos(rawHeadingRad - lastGoodHeadingRad)))) : 0;
+                    Math.sin(rawHeadingRad - lastGoodHeadingRad),
+                    Math.cos(rawHeadingRad - lastGoodHeadingRad)))) : 0;
             double allowedHeadingDeg = ODO_HEADING_JUMP_SLACK_DEG
                     + ODO_MAX_HEADING_DEG_PER_S * gapS;
             if ((jump > allowed || headingJumpDeg > allowedHeadingDeg)
