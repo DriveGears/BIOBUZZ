@@ -27,7 +27,7 @@ public class turretSubsystem {
     // ========================= VALUES TO CALIBRATE =========================
 
     /** Displayed by the test TeleOp so the deployed tuning profile is verifiable. */
-    public static final String TUNE_VERSION = "clean-v26-field-handoff";
+    public static final String TUNE_VERSION = "clean-v28-upside-down-2d";
 
     /** Limelight AprilTag pipeline number. */
     public static final int APRILTAG_PIPELINE = 1;
@@ -55,7 +55,7 @@ public class turretSubsystem {
      * from robot-forward on both sides; camera-to-shooter parallax remains separate.
      * Keep at 1.0 until the turret PID and mechanics are verified.
      */
-    public static double AIM_ANGLE_SCALE = 0.96;
+    public static double AIM_ANGLE_SCALE = 1.0; // 0.96
 
     /**
      * Constant left/right calibration applied after AIM_ANGLE_SCALE.
@@ -69,7 +69,7 @@ public class turretSubsystem {
     public static final double[] TAG_HEIGHTS_IN = {};
 
     /** Encoder ticks per degree (System 1 calibrated value). */
-    public static final double TICKS_PER_DEGREE = 1.81;
+    public static final double TICKS_PER_DEGREE = 1.77;
 
     /** Flip this sign if the turret corrects away from the target. */
     public static final double AIM_DIRECTION_SIGN = 1.0;
@@ -78,8 +78,8 @@ public class turretSubsystem {
     public static final double MOTOR_DIRECTION_SIGN = 1.0;
 
     /** Encoder safety limits. */
-    public static final int MIN_TURRET_TICKS = -100;
-    public static final int MAX_TURRET_TICKS = 470;
+    public static final int MIN_TURRET_TICKS = -160;
+    public static final int MAX_TURRET_TICKS = 640;
     /** A true relative-position overrun stops all power until the turret is safely re-zeroed. */
     public static final int HARD_LIMIT_OVERRUN_TICKS = 25;
     public static final double MAX_TURRET_POWER = 0.85;
@@ -92,15 +92,23 @@ public class turretSubsystem {
      * Pitch is positive UP from horizontal; it is the Limelight mount angle, not the
      * 30-degree HIVE tag-plane angle.
      */
-    public static double CAMERA_HEIGHT_IN = 14.0;
+    public static double CAMERA_HEIGHT_IN = 15.0;
     public static double DEFAULT_TAG_HEIGHT_IN = 50.9;
-    public static double CAMERA_UP_ANGLE_DEG = 24.24;
+    public static double CAMERA_UP_ANGLE_DEG = 35;
+    /**
+     * True when the Limelight is rolled 180 degrees around its optical axis.
+     * Limelight stream rotation is display-only, so the 2D tx and ty values must be
+     * corrected in targeting code. The 3D target pose already supplies the roll used
+     * to distinguish the two BIOBUZZ CELL directions and must not be rotated again.
+     * The physical upward pitch above remains positive and does not change sign.
+     */
+    public static boolean CAMERA_UPSIDE_DOWN = true;
 
     /**
      * Physical horizontal separation between the parallel camera and shooter axes.
      * Positive means the Limelight is to the shooter's left when looking forward.
      */
-    public static double CAMERA_LEFT_OF_SHOOTER_IN = -3.5; //CHANGED TO - FOR NEW TURRET DESIGN
+    public static double CAMERA_LEFT_OF_SHOOTER_IN = 0; // CHANGED TO 0 FOR NEW TURRET DESIGN, WAS 3.5
 
     /**
      * Symmetric bank aim used to reduce backspin. A shooter on the right aims
@@ -793,6 +801,7 @@ public class turretSubsystem {
         m.put("turret.AIM_OFFSET_DEG", String.valueOf(AIM_OFFSET_DEG));
         m.put("turret.CAMERA_HEIGHT_IN", String.valueOf(CAMERA_HEIGHT_IN));
         m.put("turret.CAMERA_UP_ANGLE_DEG", String.valueOf(CAMERA_UP_ANGLE_DEG));
+        m.put("turret.CAMERA_UPSIDE_DOWN", String.valueOf(CAMERA_UPSIDE_DOWN));
         m.put("turret.CAMERA_LEFT_OF_SHOOTER_IN", String.valueOf(CAMERA_LEFT_OF_SHOOTER_IN));
         m.put("turret.DEFAULT_TAG_HEIGHT_IN", String.valueOf(DEFAULT_TAG_HEIGHT_IN));
         m.put("turret.BANK_AIM_CENTER_OFFSET_IN", String.valueOf(BANK_AIM_CENTER_OFFSET_IN));
@@ -1322,6 +1331,18 @@ public class turretSubsystem {
         double fwd = dx * c + dy * s, left = -dx * s + dy * c;
         return new double[]{ODOMETRY_BEARING_SIGN * Math.toDegrees(Math.atan2(left, fwd)),
                 Math.hypot(fwd, left)};
+    }
+
+    /** Restores the normal robot-view image axes for a camera rolled 180 degrees. */
+    private static double correctedTargetXDegrees(LLResultTypes.FiducialResult tag) {
+        double txDeg = tag.getTargetXDegrees();
+        return CAMERA_UPSIDE_DOWN ? -txDeg : txDeg;
+    }
+
+    /** Restores positive-up target elevation for a camera rolled 180 degrees. */
+    private static double correctedTargetYDegrees(LLResultTypes.FiducialResult tag) {
+        double tyDeg = tag.getTargetYDegrees();
+        return CAMERA_UPSIDE_DOWN ? -tyDeg : tyDeg;
     }
 
     private static double wrapDeg(double d) {
@@ -1872,6 +1893,10 @@ public class turretSubsystem {
         for (LLResultTypes.FiducialResult tag : tags) {
             if (tag.getTargetPoseCameraSpace() == null
                     || tag.getTargetPoseCameraSpace().getOrientation() == null) continue;
+            // This 3D pose roll already has the direction needed to distinguish
+            // the upward and downward BIOBUZZ CELL on our mounted camera. Unlike
+            // 2D tx/ty, applying the camera's 180-degree stream roll here swaps
+            // which CELL is considered scorable.
             double rollDeg = tag.getTargetPoseCameraSpace().getOrientation()
                     .getRoll(AngleUnit.DEGREES);
             if (!Double.isFinite(rollDeg)) continue;
@@ -2069,9 +2094,9 @@ public class turretSubsystem {
         if (selectedTarget) updateSideAim(tags, clusterFirstId);
 
         for (LLResultTypes.FiducialResult tag : tags) {
-            double correctedTxDeg = tag.getTargetXDegrees();
+            double correctedTxDeg = correctedTargetXDegrees(tag);
             sumTanTx += Math.tan(Math.toRadians(correctedTxDeg));
-            sumTy += tag.getTargetYDegrees();
+            sumTy += correctedTargetYDegrees(tag);
         }
 
         double meanTanTx = sumTanTx / count;
@@ -2107,7 +2132,7 @@ public class turretSubsystem {
             double aimLateralSum = 0;
             double measuredLateralSum = 0;
             for (LLResultTypes.FiducialResult tag : tags) {
-                double correctedTxDeg = tag.getTargetXDegrees();
+                double correctedTxDeg = correctedTargetXDegrees(tag);
                 double tanTx = Math.tan(Math.toRadians(correctedTxDeg));
                 double tagXIn = clusterXForTag(tag.getFiducialId(), clusterFirstId);
                 aimLateralSum += aimTagPlaneDepthIn * tanTx - tagXIn;
