@@ -29,7 +29,7 @@ public class shooterSubsystem {
     public static final double[]
 
             SHOT_RPM = {
-            2850, 2875, 2900, 3100 // 2875, 2900, 2900, 3100
+            3000, 3150, 3250, 3400 // 2850, 2875, 2900, 3100
     };
 
     // Competition PIDF defaults (RUN_WITHOUT_ENCODER motor mode).
