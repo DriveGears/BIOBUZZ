@@ -50,21 +50,27 @@ public class threetip extends OpMode {
     private Path flower2LineupToFlower2() {
         return line(flower2LineupPose, flowerPose2).linear(flower2LineupPose, flowerPose2);
     }
+
     private Path flower2ToPreload() {
         return line(flowerPose2, preloadPose).linear(flowerPose2, preloadPose);
     }
+
     private Path preloadToShoot() {
         return line(preloadPose, shootPose).linear(preloadPose, shootPose);
     }
+
     private Path shootToFlowerLineup() {
         return line(shootPose, flowerLineupPose).linear(shootPose, flowerLineupPose);
     }
+
     private Path flowerLineupToFlower() {
         return line(flowerLineupPose, flowerPose).linear(flowerLineupPose, flowerPose);
     }
+
     private Path flowerToShoot() {
         return line(flowerPose, shootPose).linear(flowerPose, shootPose);
     }
+
     private Path shootToPark() {
         return line(shootPose, parkPose).linear(shootPose, parkPose);
     }
@@ -84,6 +90,7 @@ public class threetip extends OpMode {
                 waitMs(2000),
                 follow(follower, shootToFlowerLineup()),
                 follow(follower, flowerLineupToFlower()),
+                waitMs(2000),
                 follow(follower, flowerToShoot()),
                 waitMs(2000),
                 follow(follower, shootToPark()),
