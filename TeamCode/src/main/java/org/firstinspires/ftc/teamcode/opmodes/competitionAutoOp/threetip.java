@@ -78,7 +78,7 @@ public class threetip extends OpMode {
                 waitMs(2000),
                 follow(follower, flower2LineupToFlower2()),
                 waitMs(2000),
-                follow(follower, flower2ToPreload()),
+                follow(follower, flower2ToPreload()), //add control pose
                 waitMs(2000),
                 follow(follower, preloadToShoot()),
                 waitMs(2000),
