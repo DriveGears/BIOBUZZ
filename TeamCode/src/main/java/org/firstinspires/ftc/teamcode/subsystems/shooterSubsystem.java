@@ -24,12 +24,12 @@ public class shooterSubsystem {
      * between these points approximates the curve without adding another tuning model.
      */
     public static final double[] SHOT_DISTANCE_IN = {
-            95, 115, 140, 180
+            50, 95, 115, 140, 180 // 95, 115, 140, 180, changed
     };
     public static final double[]
 
             SHOT_RPM = {
-            3000, 3150, 3250, 3400 // 2850, 2875, 2900, 3100
+            3000, 3000, 3150, 3250, 3400 // 2850, 2875, 2900, 3100
     };
 
     // Competition PIDF defaults (RUN_WITHOUT_ENCODER motor mode).

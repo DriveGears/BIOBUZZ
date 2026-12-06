@@ -55,7 +55,7 @@ public class turretSubsystem {
      * from robot-forward on both sides; camera-to-shooter parallax remains separate.
      * Keep at 1.0 until the turret PID and mechanics are verified.
      */
-    public static double AIM_ANGLE_SCALE = 1.0; // 0.96
+    public static double AIM_ANGLE_SCALE = 0.96; // 0.96
 
     /**
      * Constant left/right calibration applied after AIM_ANGLE_SCALE.
