@@ -22,19 +22,26 @@ final class TurretPositionController {
 
     Output calculate(
             double positionErrorTicks,
+            double targetVelocityTicksPerSecond,
             double measuredVelocityTicksPerSecond,
             double positionKp,
             double velocityKd,
             double staticFrictionPower,
             double positionToleranceTicks) {
-        if (Math.abs(positionErrorTicks) <= Math.max(0, positionToleranceTicks)) {
+        boolean withinPositionTolerance = Math.abs(positionErrorTicks)
+                <= Math.max(0, positionToleranceTicks);
+        if (withinPositionTolerance && Math.abs(targetVelocityTicksPerSecond) < 2.0) {
             return new Output(0, 0, 0, 0);
         }
 
-        double proportional = positionKp * positionErrorTicks;
-        double damping = -velocityKd * measuredVelocityTicksPerSecond;
-        double staticFriction = staticFrictionPower == 0 ? 0
-                : Math.copySign(Math.abs(staticFrictionPower), positionErrorTicks);
+        double proportional = withinPositionTolerance ? 0 : positionKp * positionErrorTicks;
+        // Damping relative to the requested velocity both damps overshoot while stopped
+        // and supplies the velocity feedforward needed to follow a moving target.
+        double damping = velocityKd
+                * (targetVelocityTicksPerSecond - measuredVelocityTicksPerSecond);
+        double motionDemand = proportional + damping;
+        double staticFriction = staticFrictionPower == 0 || motionDemand == 0 ? 0
+                : Math.copySign(Math.abs(staticFrictionPower), motionDemand);
         return new Output(
                 proportional,
                 damping,

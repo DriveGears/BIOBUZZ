@@ -27,7 +27,7 @@ public class turretSubsystem {
     // ========================= VALUES TO CALIBRATE =========================
 
     /** Displayed by the test TeleOp so the deployed tuning profile is verifiable. */
-    public static final String TUNE_VERSION = "clean-v28-upside-down-2d";
+    public static final String TUNE_VERSION = "clean-v29-velocity-tracking";
 
     /** Limelight AprilTag pipeline number. */
     public static final int APRILTAG_PIPELINE = 1;
@@ -55,7 +55,7 @@ public class turretSubsystem {
      * from robot-forward on both sides; camera-to-shooter parallax remains separate.
      * Keep at 1.0 until the turret PID and mechanics are verified.
      */
-    public static double AIM_ANGLE_SCALE = 1.0; // 0.96
+    public static double AIM_ANGLE_SCALE = 0.96; // 0.96
 
     /**
      * Constant left/right calibration applied after AIM_ANGLE_SCALE.
@@ -137,15 +137,15 @@ public class turretSubsystem {
     public static final double CLUSTER_AIM_POINT_ABOVE_TAGS_IN = 5.622;
 
     /**
-     * The complete motor tuning surface: position P, velocity damping D, and
-     * breakaway power. There is intentionally no integral or velocity feedforward.
+     * The complete motor tuning surface: position P, target-relative velocity
+     * control, and breakaway power. There is intentionally no integral term.
      */
-    public static double POSITION_KP = 0.040;
+    public static double POSITION_KP = 0.032;
     public static double VELOCITY_KD = 0.0030;
     /** Small breakaway assist for the rebuilt belt drive. */
     public static double STATIC_FRICTION_POWER = 0.025;
     private static final double POSITION_TOLERANCE_TICKS = 2.0;
-    public static final double MOTOR_VELOCITY_FILTER_ALPHA = 0.50;
+    public static final double MOTOR_VELOCITY_FILTER_ALPHA = 0.35;
     /**
      * If the turret cannot move near the target, stop driving it instead of
      * heating the motor indefinitely. A moved setpoint automatically retries.
@@ -178,7 +178,7 @@ public class turretSubsystem {
      */
     public static boolean ODOMETRY_FUSION_ENABLED = true;
     /** One fixed filter for the saved field target. Live vision itself remains authoritative. */
-    private static final double FIELD_TARGET_FILTER_ALPHA = 0.35;
+    private static final double FIELD_TARGET_FILTER_ALPHA = 0.20;
     /** Large target jumps must agree for several frames before replacing hive memory. */
     public static final double FUSION_REJECT_DEG = 5.0;
     public static final double FUSION_REJECT_IN = 10.0;
@@ -201,9 +201,9 @@ public class turretSubsystem {
      * Capture latency is already removed by capture-time pose/encoder history.
      */
     public static boolean VELOCITY_PREDICTION_ENABLED = true;
-    public static double VELOCITY_PREDICTION_LOOKAHEAD_MS = 120.0;
-    public static double VELOCITY_PREDICTION_MAX_LEAD_DEG = 8.0;
-    private static final double FUSION_RATE_FILTER_ALPHA = 0.35;
+    public static double VELOCITY_PREDICTION_LOOKAHEAD_MS = 180.0;
+    public static double VELOCITY_PREDICTION_MAX_LEAD_DEG = 12.0;
+    private static final double FUSION_RATE_FILTER_ALPHA = 0.25;
     private static final double POSE_HISTORY_MS = 600.0;
     /**
      * Odometry sample guards (v5 calibration log: the X pod reported
@@ -813,6 +813,12 @@ public class turretSubsystem {
         m.put("turret.POSITION_KP", String.valueOf(POSITION_KP));
         m.put("turret.VELOCITY_KD", String.valueOf(VELOCITY_KD));
         m.put("turret.STATIC_FRICTION_POWER", String.valueOf(STATIC_FRICTION_POWER));
+        m.put("turret.MOTOR_VELOCITY_FILTER_ALPHA",
+                String.valueOf(MOTOR_VELOCITY_FILTER_ALPHA));
+        m.put("turret.FIELD_TARGET_FILTER_ALPHA",
+                String.valueOf(FIELD_TARGET_FILTER_ALPHA));
+        m.put("turret.FUSION_RATE_FILTER_ALPHA",
+                String.valueOf(FUSION_RATE_FILTER_ALPHA));
         m.put("turret.VISUAL_READY_MAX_AGE_MS", String.valueOf(VISUAL_READY_MAX_AGE_MS));
         m.put("turret.ODOMETRY_FUSION_ENABLED", String.valueOf(ODOMETRY_FUSION_ENABLED));
         m.put("turret.LANDMARK_ASSIST_ENABLED", String.valueOf(LANDMARK_ASSIST_ENABLED));
@@ -1543,8 +1549,10 @@ public class turretSubsystem {
             // and pure odometry prevents source-switch jumps.
             targetTicks = fusTargetTicks;
             targetTicksInitialized = true;
-            targetVelocityTicksPerSecond = robotStopped
-                    ? 0 : AIM_DIRECTION_SIGN * fusRateDps * TICKS_PER_DEGREE;
+            targetVelocityTicksPerSecond = robotStopped ? 0 : AIM_DIRECTION_SIGN
+                    * clamp(fusRateDps,
+                    -MAX_TARGET_RATE_DEG_PER_SEC, MAX_TARGET_RATE_DEG_PER_SEC)
+                    * TICKS_PER_DEGREE;
         } else if (trackingState == TrackingState.VISION
                 && Double.isFinite(visionTargetTicks)) {
             targetTicks = visionTargetTicks;
@@ -1576,6 +1584,7 @@ public class turretSubsystem {
         } else {
             TurretPositionController.Output output = positionController.calculate(
                     positionError,
+                    targetVelocityTicksPerSecond,
                     filteredMotorVelocityTicksPerSecond,
                     POSITION_KP,
                     VELOCITY_KD,
