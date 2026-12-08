@@ -1914,7 +1914,7 @@ public class turretSubsystem {
 
     private ClusterCandidate chooseScorableCluster(
             ClusterCandidate first, ClusterCandidate second) {
-        boolean firstScorable = first != null && Math.abs(first.rollDeg) > 90.0;
+        boolean firstScorable = first != null && Math.abs(first.rollDeg) < 90.0;
         boolean secondScorable = second != null && Math.abs(second.rollDeg) < 90.0;
         if (firstScorable && !secondScorable) return first;
         if (secondScorable && !firstScorable) return second;
