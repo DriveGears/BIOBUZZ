@@ -37,9 +37,12 @@ public class threetip extends OpMode {
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
     // Poses
-    private final Pose startPose = poseFactory.of(30.2, 10.7, 270); //32, 9.1, 180
-    private final Pose gardenPose = poseFactory.of(9.1, 9.5, 180);
-    private final Pose flower2LineupPose = poseFactory.of(35.35, 123.0, 81.1);
+    private final Pose startPose = poseFactory.of(30.2, 10.7, 270);
+    private final Pose gardenLineupPose = poseFactory.of(2.2, 20.1, 270);
+    private final Pose gardenPose = poseFactory.of(0.3, 11, 270);
+    private final Pose gardenToFlower2Control1 = poseFactory.of(25.92, 22.4, 81.1);
+    private final Pose gardenToFlower2Control2 = poseFactory.of(4.79, 84.24, 81.1);
+    private final Pose flower2LineupPose = poseFactory.of(35.35, 126.0, 81.1);
     private final Pose flowerPose2 = poseFactory.of(33.3, 131, 80.04);
     private final Pose preloadControlPose = poseFactory.of(23.9, 101.7, 88);
     private final Pose preloadPose = poseFactory.of(2.4, 109.9, 90);
@@ -49,11 +52,16 @@ public class threetip extends OpMode {
     private final Pose parkPose = poseFactory.of(2.0, 90.6, 359.7);
 
     // Path methods
-    private Path startToGarden() {
-        return line(startPose, gardenPose).linear(startPose, gardenPose);
+    private Path startToGardenLineup() {
+        return line(startPose, gardenLineupPose).linear(startPose, gardenLineupPose);
     }
+    private Path gardenLineupToGarden() {
+        return line(gardenLineupPose, gardenPose).linear(gardenLineupPose, gardenPose);
+    }
+
     private Path gardenToFlower2Lineup() {
-        return line(gardenPose, flower2LineupPose).linear(gardenPose, flower2LineupPose);
+        return curve(gardenPose, gardenToFlower2Control1, gardenToFlower2Control2, flower2LineupPose)
+                .linear(gardenPose, flower2LineupPose);
     }
 
     private Path flower2LineupToFlower2() {
@@ -115,7 +123,7 @@ public class threetip extends OpMode {
         return sequential(
                 // 1. At start pose: turn on intake & outtake, enable turret tracking
                 instant(() -> {
-                    robot.intake.setPower(0.85);
+//                    robot.intake.setPower(0.85);
                     shooter.setTargetRpm(shooterSubsystem.COMPETITION_RPM);
                     shooter.setShooterEnabled(true);
                     turret.setAutoAimEnabled(true);
@@ -131,10 +139,11 @@ public class threetip extends OpMode {
 
                 // 2. While moving to gardenPose: transfer turns off, keep turret tracking & intake ON
                 instant(() -> robot.transfer.setPower(0)),
-                follow(follower, startToGarden()),
+                follow(follower, startToGardenLineup()),
+                follow(follower, gardenLineupToGarden()),
                 waitMs(1000),
 
-                // 3. Move to flower2LineupPose (keep intake ON & turret tracking)
+                // 3. Move to flower2LineupPose using 2 control points
                 follow(follower, gardenToFlower2Lineup()),
 
                 // 4. At flower2LineupPose: ensure outtake at target RPM & Limelight locked, transfer ON (2 seconds)

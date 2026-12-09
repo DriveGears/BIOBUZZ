@@ -178,7 +178,7 @@ public abstract class TwoTipAuto extends OpMode {
         follower.update();
         telemetry.addData("Status", "Ready - Keep robot still before Play");
         telemetry.addData("Alliance", turret.getAlliance());
-        telemetry.addData("Turret Ticks", robot.getTurretPositionTicks());
+        telemetry.addData("Turret Ticks (200)", robot.getTurretPositionTicks());
         telemetry.addData("X", follower.pose().x());
         telemetry.addData("Y", follower.pose().y());
         telemetry.addData("Heading", Math.toDegrees(follower.pose().heading()));
