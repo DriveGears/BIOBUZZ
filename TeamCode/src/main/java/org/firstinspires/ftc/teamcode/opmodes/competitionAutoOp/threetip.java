@@ -37,7 +37,7 @@ public class threetip extends OpMode {
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
     // Poses
-    private final Pose startPose = poseFactory.of(32, 9.1, 180);
+    private final Pose startPose = poseFactory.of(30.2, 10.7, 270); //32, 9.1, 180
     private final Pose gardenPose = poseFactory.of(9.1, 9.5, 180);
     private final Pose flower2LineupPose = poseFactory.of(35.35, 123.0, 81.1);
     private final Pose flowerPose2 = poseFactory.of(33.3, 131, 80.04);
