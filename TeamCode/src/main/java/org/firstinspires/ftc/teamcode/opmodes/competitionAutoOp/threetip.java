@@ -125,14 +125,14 @@ public class threetip extends OpMode {
                         waitUntil(() -> shooter.isAtSpeed() && turret.isAimReady()),
                         waitMs(AIM_WAIT_MS)
                 ),
-                waitMs(200),
+                waitMs(10),
                 instant(() -> robot.transfer.setPower(1.0)),
                 waitMs(2000),
 
                 // 2. While moving to gardenPose: transfer turns off, keep turret tracking & intake ON
                 instant(() -> robot.transfer.setPower(0)),
                 follow(follower, startToGarden()),
-                waitMs(400),
+                waitMs(1000),
 
                 // 3. Move to flower2LineupPose (keep intake ON & turret tracking)
                 follow(follower, gardenToFlower2Lineup()),
