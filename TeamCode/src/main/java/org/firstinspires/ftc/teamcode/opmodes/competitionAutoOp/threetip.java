@@ -40,10 +40,10 @@ public class threetip extends OpMode {
     private final Pose startPose = poseFactory.of(30.2, 10.7, 270);
     private final Pose gardenLineupPose = poseFactory.of(2.2, 20.1, 270);
     private final Pose gardenPose = poseFactory.of(0.3, 11, 270);
-    private final Pose gardenToFlower2Control1 = poseFactory.of(25.92, 22.4, 81.1);
-    private final Pose gardenToFlower2Control2 = poseFactory.of(4.79, 84.24, 81.1);
-    private final Pose flower2LineupPose = poseFactory.of(35.35, 126.0, 81.1);
-    private final Pose flowerPose2 = poseFactory.of(33.3, 131, 80.04);
+    private final Pose gardenToFlower2Control1 = poseFactory.of(25.92, 22.4, 79);
+    private final Pose gardenToFlower2Control2 = poseFactory.of(4.79, 84.24, 79);
+    private final Pose flower2LineupPose = poseFactory.of(31.8, 123, 79);
+    private final Pose flowerPose2 = poseFactory.of(32.0, 129, 80);
     private final Pose preloadControlPose = poseFactory.of(23.9, 101.7, 88);
     private final Pose preloadPose = poseFactory.of(2.4, 109.9, 90);
     private final Pose shootPose = poseFactory.of(19.3, 109.7, 105);
