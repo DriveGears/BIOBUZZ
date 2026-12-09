@@ -1,41 +1,44 @@
-package org.firstinspires.ftc.teamcode.opmodes.competitionAutoOp;
+package org.firstinspires.ftc.teamcode.opmodes.competitionAutoOp.TwoTip;
 
+import static com.pedropathing.api.Paths.line;
+import static com.pedropathing.ivy.Scheduler.schedule;
+import static com.pedropathing.ivy.commands.Commands.instant;
+import static com.pedropathing.ivy.commands.Commands.waitMs;
+import static com.pedropathing.ivy.commands.Commands.waitUntil;
+import static com.pedropathing.ivy.groups.Groups.race;
+import static com.pedropathing.ivy.groups.Groups.sequential;
+import static com.pedropathing.ivy.pedro.PedroCommands.follow;
+
+import com.pedropathing.api.PoseFactory;
+import com.pedropathing.follower.Follower;
+import com.pedropathing.ivy.Command;
+import com.pedropathing.ivy.Scheduler;
+import com.pedropathing.math.Pose;
+import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
-import com.pedropathing.follower.Follower;
+
 import org.firstinspires.ftc.teamcode.PedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.hardware.Hardware;
 import org.firstinspires.ftc.teamcode.subsystems.shooterSubsystem;
 import org.firstinspires.ftc.teamcode.subsystems.turretSubsystem;
-import com.pedropathing.api.PoseFactory;
-import com.pedropathing.math.Pose;
-import com.pedropathing.paths.Path;
-import com.pedropathing.ivy.Command;
-import com.pedropathing.ivy.Scheduler;
-
-import static com.pedropathing.api.Paths.line;
-import static com.pedropathing.ivy.Scheduler.schedule;
-import static com.pedropathing.ivy.commands.Commands.waitMs;
-import static com.pedropathing.ivy.commands.Commands.waitUntil;
-import static com.pedropathing.ivy.commands.Commands.instant;
-import static com.pedropathing.ivy.groups.Groups.sequential;
-import static com.pedropathing.ivy.groups.Groups.race;
-import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
 /** Abstract base class for alliance-specific competition Autonomous routines. */
-public abstract class TwoTipAuto extends OpMode {
-    protected static final int AIM_WAIT_MS = 2400;
-    protected static final int SHOT_SETTLE_MS = 200;
-    protected static final int SHOT_FEED_MS = 1900;
-    protected static final int COLLECT_MS = 2000;
-    protected static final int SETTLE_MS = 150;
+public abstract class TwoTipAuto_middle extends OpMode {
+    protected static final int AIM_WAIT_MS = 1500;
+    protected static final int SHOT_SETTLE_MS = 100;
+    protected static final int SHOT_FEED_MS = 1500;
+    protected static final int COLLECT_MS = 1800;
+    protected static final int SETTLE_MS = 100;
 
     protected static final double INTAKE_POWER = 0.85;
-    protected static final int DRIVE_TO_FLOWER1_LINEUP_MS = 3500;
-    protected static final int DRIVE_TO_FLOWER1_MS = 1500;
-    protected static final int DRIVE_TO_SHOOT2_MS = 4000;
-    protected static final int DRIVE_TO_FLOWER2_LINEUP_MS = 2000;
-    protected static final int DRIVE_TO_FLOWER2_MS = 1500;
+    protected static final int DRIVE_TO_FLOWER1_LINEUP_MS = 2700;
+    protected static final int DRIVE_TO_FLOWER1_MS = 1000;
+    protected static final int DRIVE_TO_SHOOT_PATH1_MS = 2200;
+    protected static final int DRIVE_TO_SHOOT_PATH2_MS = 2200;
+    protected static final int DRIVE_TO_SHOOT2_MS = 2600;
+    protected static final int DRIVE_TO_FLOWER2_LINEUP_MS = 1500;
+    protected static final int DRIVE_TO_FLOWER2_MS = 1000;
     protected static final int DRIVE_TO_PARK_MS = 2800;
 
     protected Follower follower;
@@ -52,6 +55,8 @@ public abstract class TwoTipAuto extends OpMode {
     protected Pose getStartPose() { return poseFactory.of(32.0, 9.1, 180); }
     protected Pose getFlowerLineupPose() { return poseFactory.of(7.6, 58.0, 195.3); }
     protected Pose getFlowerPose() { return poseFactory.of(3.0, 55.9, 189.5); }
+    protected Pose shootPath1() { return poseFactory.of(56.55, 33.52, 90); }
+    protected Pose shootPath2() { return poseFactory.of(56.5, 103.47, 90); }
     protected Pose getShoot2Pose() { return poseFactory.of(22.0, 122.0, 81.1); }
     protected Pose getFlower2LineupPose() { return poseFactory.of(35.35, 126.0, 81.1); }
     protected Pose getFlowerPose2() { return poseFactory.of(33.3, 131, 80.04); }
@@ -63,8 +68,14 @@ public abstract class TwoTipAuto extends OpMode {
     protected Path flowerLineupToFlower() {
         return line(getFlowerLineupPose(), getFlowerPose()).linear(getFlowerLineupPose(), getFlowerPose());
     }
-    protected Path flowerToShoot2() {
-        return line(getFlowerPose(), getShoot2Pose()).linear(getFlowerPose(), getShoot2Pose());
+    protected Path flowerToShootPath1() {
+        return line(getFlowerPose(), shootPath1()).linear(getFlowerPose(), shootPath1());
+    }
+    protected Path shootPath1ToShootPath2() {
+        return line(shootPath1(), shootPath2()).linear(shootPath1(), shootPath2());
+    }
+    protected Path shootPath2ToShoot2() {
+        return line(shootPath2(), getShoot2Pose()).linear(shootPath2(), getShoot2Pose());
     }
     protected Path shoot2ToFlower2Lineup() {
         return line(getShoot2Pose(), getFlower2LineupPose()).linear(getShoot2Pose(), getFlower2LineupPose());
@@ -137,7 +148,9 @@ public abstract class TwoTipAuto extends OpMode {
                 drive(flowerLineupToFlower(), DRIVE_TO_FLOWER1_MS),
                 collectFromFlower(),
                 instant(() -> turret.setAutoAimEnabled(false)),
-                drive(flowerToShoot2(), DRIVE_TO_SHOOT2_MS),
+                drive(flowerToShootPath1(), DRIVE_TO_SHOOT_PATH1_MS),
+                drive(shootPath1ToShootPath2(), DRIVE_TO_SHOOT_PATH2_MS),
+                drive(shootPath2ToShoot2(), DRIVE_TO_SHOOT2_MS),
                 waitMs(SETTLE_MS),
                 shootAtUpwardCell(SHOT_FEED_MS + 1000),
                 instant(() -> turret.setAutoAimEnabled(false)),
@@ -233,3 +246,4 @@ public abstract class TwoTipAuto extends OpMode {
         if (shooter != null) shooter.stop();
     }
 }
+
