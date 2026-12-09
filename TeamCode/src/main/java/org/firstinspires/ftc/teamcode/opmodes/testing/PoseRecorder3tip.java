@@ -36,7 +36,8 @@ public class PoseRecorder3tip extends OpMode {
     private static final String[] LABELS = {
             "startPose", "gardenPose", "flowerPose2", "preloadPose", "shootPose", "flowerPose", "park"
     };
-    private static final Pose START = new Pose(32.0, 9.1, Math.toRadians(180));
+//    private static final Pose START = new Pose(32.0, 9.1, Math.toRadians(180));
+    private static final Pose START = new Pose(30.2, 10.7, Math.toRadians(270));
 
     private Follower follower;
     private Hardware robot;

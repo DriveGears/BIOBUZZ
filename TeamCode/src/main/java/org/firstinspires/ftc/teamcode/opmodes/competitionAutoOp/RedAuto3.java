@@ -29,8 +29,9 @@ public class RedAuto3 extends OpMode {
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
     // Poses with two-stage wall approach to prevent overshooting/slamming
-    private final Pose startPose = poseFactory.of(32, 9.1, 180);
-    private final Pose gardenPose = poseFactory.of(9.3, 9.5, 180);
+    private final Pose startPose = poseFactory.of(30.2, 10.7, 270);
+    private final Pose gardenPoseLineup = poseFactory.of(2.2, 20.1, 270);
+    private final Pose gardenPose = poseFactory.of(0.3, 11, 270);
     private final Pose flowerPose2 = poseFactory.of(33.3, 131, 80.04);
     private final Pose preloadPose = poseFactory.of(1.0, 108.2, 91);
     private final Pose shootPose = poseFactory.of(19.3, 109.7, 105);
@@ -39,8 +40,12 @@ public class RedAuto3 extends OpMode {
     private final Pose parkPose = poseFactory.of(2.0, 90.6, 359.7);
 
     // Path methods
-    private Path startToGarden() {
-        return line(startPose, gardenPose).linear(startPose, gardenPose);
+    private Path startToGardenLineup() {
+        return line(startPose, gardenPoseLineup).linear(startPose, gardenPoseLineup);
+    }
+
+    private Path gardenLineupToGarden() {
+        return line(gardenPoseLineup, gardenPose).linear(gardenPoseLineup, gardenPose);
     }
     private Path gardenToFlower2() {
         return line(gardenPose, flowerPose2).linear(gardenPose, flowerPose2);
@@ -67,7 +72,8 @@ public class RedAuto3 extends OpMode {
     private Command autoRoutine() {
         return sequential(
                 instant(() -> robot.intake.setPower(0.85)),
-                follow(follower, startToGarden()),
+                follow(follower, startToGardenLineup()),
+                follow(follower, gardenLineupToGarden()),
                 waitMs(100),
                 follow(follower, gardenToFlower2()),
                 waitMs(2000),
