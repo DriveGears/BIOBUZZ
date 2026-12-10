@@ -1,6 +1,5 @@
-package org.firstinspires.ftc.teamcode.opmodes.competitionAutoOp;
+package org.firstinspires.ftc.teamcode.opmodes.competitionAutoOp.ThreeTip;
 
-import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.pedropathing.follower.Follower;
@@ -24,75 +23,77 @@ import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.groups.Groups.race;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
-@Autonomous(name = "threetip", group = "Competition")
-public class threetip extends OpMode {
-    private static final int AIM_WAIT_MS = 2800;
+/** Abstract base class for alliance-specific 3-Tip competition Autonomous routines. */
+public abstract class ThreeTipAuto extends OpMode {
+    protected static final int AIM_WAIT_MS = 1000;
 
-    private Follower follower;
-    private Hardware robot;
-    private turretSubsystem turret;
-    private shooterSubsystem shooter;
-    private final ElapsedTime loopTimer = new ElapsedTime();
-    private boolean shotSkipped;
-    private final PoseFactory poseFactory = PoseFactory.degrees();
+    protected Follower follower;
+    protected Hardware robot;
+    protected turretSubsystem turret;
+    protected shooterSubsystem shooter;
+    protected final ElapsedTime loopTimer = new ElapsedTime();
+    protected boolean shotSkipped;
+    protected final PoseFactory poseFactory = PoseFactory.degrees();
+
+    protected abstract turretSubsystem.Alliance competitionAlliance();
 
     // Poses
-    private final Pose startPose = poseFactory.of(30.2, 10.7, 270);
-    private final Pose gardenLineupPose = poseFactory.of(2.2, 20.1, 270);
-    private final Pose gardenPose = poseFactory.of(0.3, 11, 270);
-    private final Pose gardenToFlower2Control1 = poseFactory.of(25.92, 22.4, 79);
-    private final Pose gardenToFlower2Control2 = poseFactory.of(4.79, 84.24, 79);
-    private final Pose flower2LineupPose = poseFactory.of(31.8, 123, 79);
-    private final Pose flowerPose2 = poseFactory.of(32.0, 129, 80);
-    private final Pose preloadControlPose = poseFactory.of(23.9, 101.7, 88);
-    private final Pose preloadPose = poseFactory.of(2.4, 109.9, 90);
-    private final Pose shootPose = poseFactory.of(19.3, 109.7, 105);
-    private final Pose flowerLineupPose = poseFactory.of(7.6, 58.0, 195.3);
-    private final Pose flowerPose = poseFactory.of(3.0, 55.9, 189.5);
-    private final Pose parkPose = poseFactory.of(2.0, 90.6, 359.7);
+    protected Pose getStartPose() { return poseFactory.of(30.2, 10.7, 270); }
+    protected Pose getGardenLineupPose() { return poseFactory.of(2.2, 20.1, 270); }
+    protected Pose getGardenPose() { return poseFactory.of(0.3, 11, 270); }
+    protected Pose getGardenToFlower2Control1() { return poseFactory.of(25.92, 22.4, 79); }
+    protected Pose getGardenToFlower2Control2() { return poseFactory.of(4.79, 84.24, 79); }
+    protected Pose getFlower2LineupPose() { return poseFactory.of(31.8, 123, 79); }
+    protected Pose getFlowerPose2() { return poseFactory.of(32.0, 129, 80); }
+    protected Pose getPreloadControlPose() { return poseFactory.of(23.9, 101.7, 88); }
+    protected Pose getPreloadPose() { return poseFactory.of(2.4, 109.9, 90); }
+    protected Pose getShootPose() { return poseFactory.of(27.68, 116.08, 105); }
+    protected Pose getFlowerLineupPose() { return poseFactory.of(7.6, 58.0, 195.3); }
+    protected Pose getFlowerPose() { return poseFactory.of(3.0, 55.9, 189.5); }
+    protected Pose getParkPose() { return poseFactory.of(2.0, 90.6, 359.7); }
 
     // Path methods
-    private Path startToGardenLineup() {
-        return line(startPose, gardenLineupPose).linear(startPose, gardenLineupPose);
+    protected Path startToGardenLineup() {
+        return line(getStartPose(), getGardenLineupPose()).linear(getStartPose(), getGardenLineupPose());
     }
-    private Path gardenLineupToGarden() {
-        return line(gardenLineupPose, gardenPose).linear(gardenLineupPose, gardenPose);
-    }
-
-    private Path gardenToFlower2Lineup() {
-        return curve(gardenPose, gardenToFlower2Control1, gardenToFlower2Control2, flower2LineupPose)
-                .linear(gardenPose, flower2LineupPose);
+    protected Path gardenLineupToGarden() {
+        return line(getGardenLineupPose(), getGardenPose()).linear(getGardenLineupPose(), getGardenPose());
     }
 
-    private Path flower2LineupToFlower2() {
-        return line(flower2LineupPose, flowerPose2).linear(flower2LineupPose, flowerPose2);
+    protected Path gardenToFlower2Lineup() {
+        return curve(getGardenPose(), getGardenToFlower2Control1(), getGardenToFlower2Control2(), getFlower2LineupPose())
+                .linear(getGardenPose(), getFlower2LineupPose());
     }
 
-    private Path flower2ToPreload() {
-        return curve(flowerPose2, preloadControlPose, preloadPose).linear(flowerPose2, preloadPose);
+    protected Path flower2LineupToFlower2() {
+        return line(getFlower2LineupPose(), getFlowerPose2()).linear(getFlower2LineupPose(), getFlowerPose2());
     }
 
-    private Path preloadToShoot() {
-        return line(preloadPose, shootPose).linear(preloadPose, shootPose);
+    protected Path flower2ToPreload() {
+        return curve(getFlowerPose2(), getPreloadControlPose(), getPreloadPose()).linear(getFlowerPose2(), getPreloadPose());
     }
 
-    private Path shootToFlowerLineup() {
-        return line(shootPose, flowerLineupPose).linear(shootPose, flowerLineupPose);
+    protected Path preloadToShoot() {
+        return line(getPreloadPose(), getShootPose()).linear(getPreloadPose(), getShootPose());
     }
 
-    private Path flowerLineupToFlower() {
-        return line(flowerLineupPose, flowerPose).linear(flowerLineupPose, flowerPose);
+    protected Path shootToFlowerLineup() {
+        return line(getShootPose(), getFlowerLineupPose()).linear(getShootPose(), getFlowerLineupPose());
     }
 
-    private Path flowerToShoot() {
-        return line(flowerPose, shootPose).linear(flowerPose, shootPose);
+    protected Path flowerLineupToFlower() {
+        return line(getFlowerLineupPose(), getFlowerPose()).linear(getFlowerLineupPose(), getFlowerPose());
     }
 
-    private Path shootToPark() {
-        return line(shootPose, parkPose).linear(shootPose, parkPose);
+    protected Path flowerToShoot() {
+        return line(getFlowerPose(), getShootPose()).linear(getFlowerPose(), getShootPose());
     }
 
-    private Command shootAtUpwardCell(long feedMs) {
+    protected Path shootToPark() {
+        return line(getShootPose(), getParkPose()).linear(getShootPose(), getParkPose());
+    }
+
+    protected Command shootAtUpwardCell(long feedMs) {
         return sequential(
                 instant(() -> {
                     shotSkipped = false;
@@ -119,70 +120,93 @@ public class threetip extends OpMode {
         );
     }
 
-    private Command autoRoutine() {
+    protected Command autoRoutine() {
         return sequential(
-                // 1. At start pose: turn on intake & outtake, enable turret tracking
+                // 1. At start pose: turn on outtake & turret tracking, shoot preload
                 instant(() -> {
-//                    robot.intake.setPower(0.85);
                     shooter.setTargetRpm(shooterSubsystem.COMPETITION_RPM);
                     shooter.setShooterEnabled(true);
                     turret.setAutoAimEnabled(true);
                 }),
-                // Wait until shooter at target RPM & Limelight locked, feed transfer for 2 seconds
                 race(
                         waitUntil(() -> shooter.isAtSpeed() && turret.isAimReady()),
                         waitMs(AIM_WAIT_MS)
                 ),
-                waitMs(10),
+                waitMs(100),
                 instant(() -> robot.transfer.setPower(1.0)),
-                waitMs(2000),
-
-                // 2. While moving to gardenPose: transfer turns off, keep turret tracking & intake ON
-                instant(() -> robot.transfer.setPower(0)),
-                follow(follower, startToGardenLineup()),
-                follow(follower, gardenLineupToGarden()),
                 waitMs(1000),
 
-                // 3. Move to flower2LineupPose using 2 control points
+                // 2. Transfer turns OFF, turn INTAKE ON as it leaves startPose -> gardenLineupPose -> gardenPose
+                instant(() -> {
+                    robot.transfer.setPower(0);
+                    robot.intake.setPower(0.85);
+                }),
+                follow(follower, startToGardenLineup()),
+                follow(follower, gardenLineupToGarden()),
+                waitMs(180),
+
+                // 3. Going from gardenPose -> flower2LineupPose: turn outtake ON & auto-aim
+                instant(() -> {
+                    shooter.setTargetRpm(shooterSubsystem.COMPETITION_RPM);
+                    shooter.setShooterEnabled(true);
+                    turret.setAutoAimEnabled(true);
+                }),
                 follow(follower, gardenToFlower2Lineup()),
 
-                // 4. At flower2LineupPose: ensure outtake at target RPM & Limelight locked, transfer ON (2 seconds)
+                // 4. Arrived at flower2Lineup: wait for target RPM & Limelight lock, transfer ON (1.0s)
                 race(
                         waitUntil(() -> shooter.isAtSpeed() && turret.isAimReady()),
                         waitMs(AIM_WAIT_MS)
                 ),
-                waitMs(200),
+                waitMs(100),
                 instant(() -> robot.transfer.setPower(1.0)),
-                waitMs(2000),
+                waitMs(1000),
 
-                // 5. Transfer turns off, move to flowerPose2
+                // 5. Transfer turns OFF, keep outtake ON, move to flowerPose2
                 instant(() -> robot.transfer.setPower(0)),
                 follow(follower, flower2LineupToFlower2()),
+
+                // 6. Arrived at flowerPose2: wait for outtake RPM & turret lock, transfer ON (1.0s)
                 race(
                         waitUntil(() -> shooter.isAtSpeed() && turret.isAimReady()),
                         waitMs(AIM_WAIT_MS)
                 ),
-                waitMs(4000),
+                waitMs(100),
+                instant(() -> robot.transfer.setPower(1.0)),
+                waitMs(1000),
 
-                // 6. Move from flowerPose2 to preloadPose
-                follow(follower, flower2ToPreload()),
-                waitMs(2000),
-
-                // 7. Shoot at preloadPose
-                shootAtUpwardCell(2000),
-
-                // 8. Move to lineup and flowerPose, shoot
+                // 7. Move from flowerPose2 to preloadPose & shoot
                 instant(() -> robot.transfer.setPower(0)),
+                follow(follower, flower2ToPreload()),
+                shootAtUpwardCell(1000),
+
+                // 8. Move preloadToShoot: outtake ON, wait until RPM & turret locked, transfer ON
+                instant(() -> {
+                    robot.transfer.setPower(0);
+                    shooter.setTargetRpm(shooterSubsystem.COMPETITION_RPM);
+                    shooter.setShooterEnabled(true);
+                    turret.setAutoAimEnabled(true);
+                }),
                 follow(follower, preloadToShoot()),
-                waitMs(2000),
+                race(
+                        waitUntil(() -> shooter.isAtSpeed() && turret.isAimReady()),
+                        waitMs(AIM_WAIT_MS)
+                ),
+                waitMs(100),
+                instant(() -> robot.transfer.setPower(1.0)),
+                waitMs(1000),
+
+                // 9. Transfer OFF, move to lineup -> flowerPose (800ms wait at flowerPose to collect)
+                instant(() -> robot.transfer.setPower(0)),
                 follow(follower, shootToFlowerLineup()),
                 follow(follower, flowerLineupToFlower()),
-                waitMs(2000),
-                follow(follower, flowerToShoot()),
-                waitMs(2000),
-                shootAtUpwardCell(2000),
+                waitMs(800),
 
-                // 9. Park
+                // 10. Move flowerToShoot & shoot
+                follow(follower, flowerToShoot()),
+                shootAtUpwardCell(1000),
+
+                // 11. Park
                 instant(() -> {
                     robot.transfer.setPower(0);
                     robot.intake.setPower(0);
@@ -198,16 +222,16 @@ public class threetip extends OpMode {
         Scheduler.reset();
         Hardware.resetInstance();
         robot = Hardware.getInstance(hardwareMap);
-        robot.setTurretCurrentPositionAsZero(); // Zero turret at init
+        robot.setTurretCurrentPositionAsZero();
         follower = Constants.create(hardwareMap);
         turret = new turretSubsystem(robot);
         shooter = new shooterSubsystem(robot);
-        turret.setAlliance(turretSubsystem.Alliance.RED);
+        turret.setAlliance(competitionAlliance());
         shooter.setTargetRpm(shooterSubsystem.COMPETITION_RPM);
-        follower.setPose(startPose);
+        follower.setPose(getStartPose());
         follower.update();
         loopTimer.reset();
-        telemetry.addData("Status", "threetip Ready");
+        telemetry.addData("Status", "ThreeTip Ready");
         telemetry.addData("Turret Ticks", robot.getTurretPositionTicks());
         telemetry.addData("X", follower.pose().x());
         telemetry.addData("Y", follower.pose().y());
@@ -217,7 +241,7 @@ public class threetip extends OpMode {
 
     @Override
     public void init_loop() {
-        turret.setAlliance(turretSubsystem.Alliance.RED);
+        turret.setAlliance(competitionAlliance());
         follower.update();
         telemetry.addData("Status", "Ready - Keep robot still before Play");
         telemetry.addData("Alliance", turret.getAlliance());
