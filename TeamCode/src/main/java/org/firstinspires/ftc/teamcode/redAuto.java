@@ -35,7 +35,7 @@ public class redAuto extends OpMode {
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
     //Poses
-    private final Pose startPose = poseFactory.of(32.0, 9.1, 90);
+    private final Pose startPose = poseFactory.of(39.8, 17.7, 90);
     private final Pose flowerPose = poseFactory.of(14.7, 47.0, 179);
     private final Pose flowerPose2 = poseFactory.of(47.2, 130.7, 90);
     private final Pose parkPose = poseFactory.of(8.3, 108.2, -33);
@@ -67,62 +67,41 @@ public class redAuto extends OpMode {
         );
     }
 
+    /** Spin up and auto-aim; only feed if both the flywheel and turret are ready. */
     private Command shootAtUpwardCell() {
         return sequential(
                 instant(() -> {
                     shotSkipped = false;
+                    follower.stop();
                     shooter.setTargetRpm(shooterSubsystem.COMPETITION_RPM);
                     shooter.setShooterEnabled(true);
-                    robot.intake.setPower(0.85); // Turn on intake along with outtake
                     turret.setAutoAimEnabled(true);
                 }),
                 race(
                         waitUntil(() -> shooter.isAtSpeed() && turret.isAimReady()),
-                        waitMs(2500)
+                        waitMs(4500)
                 ),
                 conditional(
                         () -> shooter.isAtSpeed() && turret.isAimReady(),
                         sequential(
-                                waitMs(150), // Brief delay (a few ms) so intake & outtake lead the transfer
-                                instant(() -> robot.transfer.setPower(1.0)),
+                                instant(() -> robot.transfer.setPower(shooterSubsystem.TRANSFER_POWER)),
                                 waitMs(3000),
-                                instant(() -> {
-                                    robot.transfer.setPower(0);
-                                    robot.intake.setPower(0);
-                                })
+                                instant(() -> robot.transfer.setPower(0))
                         ),
                         instant(() -> shotSkipped = true)
                 ),
                 instant(() -> {
                     robot.transfer.setPower(0);
-                    robot.intake.setPower(0);
                     shooter.setShooterEnabled(false);
                     turret.setAutoAimEnabled(false);
+                    stopDrive();
                 })
         );
     }
 
     private Command autoRoutine() {
         return sequential(
-                // 1. Turn on outtake at the very beginning
-                instant(() -> {
-                    shooter.setTargetRpm(300);
-                    shooter.setShooterEnabled(true);
-                }),
-                // 2. Wait until outtake reaches 2100 RPM
-                waitUntil(() -> shooter.getActualRpm() >= 2100),
-                // 3. Turn on intake and transfer
-                instant(() -> {
-                    robot.intake.setPower(0.85);
-                    robot.transfer.setPower(1.0);
-                }),
-                waitMs(1500),
-                // 4. Turn OFF outtake and transfer while moving from startPose to flowerPose, keeping intake ON
-                instant(() -> {
-                    shooter.setShooterEnabled(false);
-                    robot.transfer.setPower(0);
-                    robot.intake.setPower(0.85);
-                }),
+                waitMs(3000),
                 follow(follower, startToScore()),
                 collectFromFlower(),
                 follow(follower, flowerToScore()),
@@ -141,7 +120,7 @@ public class redAuto extends OpMode {
         follower = Constants.create(hardwareMap);
         turret = new turretSubsystem(robot);
         shooter = new shooterSubsystem(robot);
-        turret.setAlliance(turretSubsystem.Alliance.BLUE);
+        turret.setAlliance(turretSubsystem.Alliance.RED);
         shooter.setTargetRpm(shooterSubsystem.COMPETITION_RPM);
         follower.setPose(startPose);
         follower.update();
@@ -155,7 +134,9 @@ public class redAuto extends OpMode {
 
     @Override
     public void init_loop() {
-        turret.setAlliance(turretSubsystem.Alliance.RED);
+        if (gamepad1.b) turret.setAlliance(turretSubsystem.Alliance.RED);
+        if (gamepad1.x) turret.setAlliance(turretSubsystem.Alliance.BLUE);
+
         follower.update();
         telemetry.addData("Status", "Ready - Keep robot still before Play");
         telemetry.addData("Alliance", turret.getAlliance());
@@ -190,6 +171,7 @@ public class redAuto extends OpMode {
                 turret.getAlliance(), turret.getSelectedClusterName());
         telemetry.addData("CELL Roll", turret.getSelectedClusterRollDeg());
         telemetry.addData("Aim Ready", turret.isAimReady());
+        telemetry.addData("Chassis Aim Assist", "DISABLED");
         telemetry.addData("Shooter RPM", "target=%.0f actual=%.0f",
                 shooter.getTargetRpm(), shooter.getActualRpm());
         telemetry.addData("Intake", robot.intake.getPower() != 0
@@ -203,6 +185,10 @@ public class redAuto extends OpMode {
 
     @Override
     public void stop() {
+        if (follower != null) {
+            OpModeStorage.saveAutonomousEndPose(follower.pose());
+        }
+
         Scheduler.reset();
         if (robot != null) {
             robot.intake.setPower(0);
@@ -211,5 +197,12 @@ public class redAuto extends OpMode {
         if (follower != null) follower.stop();
         if (turret != null) turret.stop();
         if (shooter != null) shooter.stop();
+    }
+
+    private void stopDrive() {
+        robot.lf.setPower(0);
+        robot.lb.setPower(0);
+        robot.rf.setPower(0);
+        robot.rb.setPower(0);
     }
 }
