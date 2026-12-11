@@ -107,6 +107,7 @@ public class shooterSubsystem {
     public void setShooterEnabled(boolean enabled) {
         if (this.enabled == enabled) return;
         this.enabled = enabled;
+        robot.setShooterIndicatorEnabled(enabled);
 
         if (!enabled) {
             commandedRpm = 0;
@@ -349,6 +350,7 @@ public class shooterSubsystem {
 
     public void stop() {
         enabled = false;
+        robot.setShooterIndicatorEnabled(false);
         commandedRpm = 0;
         readyLoops = 0;
         atSpeed = false;
