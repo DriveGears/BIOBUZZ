@@ -25,7 +25,7 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
 /** Abstract base class for alliance-specific 3-Tip competition Autonomous routines. */
 public abstract class ThreeTipAuto extends OpMode {
-    protected static final int AIM_WAIT_MS = 1000;
+    protected static final int AIM_WAIT_MS = 2000;
 
     protected Follower follower;
     protected Hardware robot;
@@ -43,11 +43,12 @@ public abstract class ThreeTipAuto extends OpMode {
     protected Pose getGardenPose() { return poseFactory.of(0.3, 11, 270); }
     protected Pose getGardenToFlower2Control1() { return poseFactory.of(25.92, 22.4, 79); }
     protected Pose getGardenToFlower2Control2() { return poseFactory.of(4.79, 84.24, 79); }
-    protected Pose getFlower2LineupPose() { return poseFactory.of(31.8, 123, 79); }
+    protected Pose getFlower2LineupPose() { return poseFactory.of(31.8, 120, 79); }
     protected Pose getFlowerPose2() { return poseFactory.of(32.0, 129, 80); }
     protected Pose getPreloadControlPose() { return poseFactory.of(23.9, 101.7, 88); }
     protected Pose getPreloadPose() { return poseFactory.of(2.4, 109.9, 90); }
-    protected Pose getShootPose() { return poseFactory.of(27.68, 116.08, 105); }
+    protected Pose getShootPose() { return poseFactory.of(27.68, 25.42, 195.3); }
+//    protected Pose getShootPose() { return poseFactory.of(27.68, 116.08, 195.3); }
     protected Pose getFlowerLineupPose() { return poseFactory.of(7.6, 58.0, 195.3); }
     protected Pose getFlowerPose() { return poseFactory.of(3.0, 55.9, 189.5); }
     protected Pose getParkPose() { return poseFactory.of(2.0, 90.6, 359.7); }
@@ -143,7 +144,7 @@ public abstract class ThreeTipAuto extends OpMode {
                 }),
                 follow(follower, startToGardenLineup()),
                 follow(follower, gardenLineupToGarden()),
-                waitMs(180),
+                waitMs(200),
 
                 // 3. Going from gardenPose -> flower2LineupPose: turn outtake ON & auto-aim
                 instant(() -> {
@@ -171,23 +172,22 @@ public abstract class ThreeTipAuto extends OpMode {
                         waitUntil(() -> shooter.isAtSpeed() && turret.isAimReady()),
                         waitMs(AIM_WAIT_MS)
                 ),
-                waitMs(100),
+//                waitMs(100),
                 instant(() -> robot.transfer.setPower(1.0)),
                 waitMs(1000),
 
-                // 7. Move from flowerPose2 to preloadPose & shoot
+                // 7. Move from flowerPose2 to preloadPose (no transfer at preload)
                 instant(() -> robot.transfer.setPower(0)),
                 follow(follower, flower2ToPreload()),
-                shootAtUpwardCell(1000),
+                waitMs(1000),
 
-                // 8. Move preloadToShoot: outtake ON, wait until RPM & turret locked, transfer ON
+                // 8. Move preloadToShoot: arrive at shootPose, wait until RPM & turret locked, transfer ON
+                follow(follower, preloadToShoot()),
                 instant(() -> {
-                    robot.transfer.setPower(0);
                     shooter.setTargetRpm(shooterSubsystem.COMPETITION_RPM);
                     shooter.setShooterEnabled(true);
                     turret.setAutoAimEnabled(true);
                 }),
-                follow(follower, preloadToShoot()),
                 race(
                         waitUntil(() -> shooter.isAtSpeed() && turret.isAimReady()),
                         waitMs(AIM_WAIT_MS)

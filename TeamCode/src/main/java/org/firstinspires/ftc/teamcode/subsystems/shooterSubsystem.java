@@ -17,31 +17,33 @@ public class shooterSubsystem {
     public static final double MOTOR_REVS_PER_OUTTAKE_REV = 1.0;
 
     /** Normal field baseline used as a reference for the calibrated table below. */
-    public static final double COMPETITION_RPM = 3000;//2900
+    public static final double COMPETITION_RPM = 2900;
 
     /**
      * Exponential-like calibration: RPM rises gently through normal shooting
      * positions, then the slope increases toward the far corners. Linear interpolation
      * between these points approximates the curve without adding another tuning model.
      */
+//    public static final double[] SHOT_DISTANCE_IN = {
+//            33, 45, 52, 58
+//    };
+
     public static final double[] SHOT_DISTANCE_IN = {
-            33, 45, 52, 58
+           51, 55
     };
     public static final double[]
             SHOT_RPM = {
-            2650, 2850, 3050, 3150 //2850, 2950, 3300
+            2975, 3000
     };
 
     // Competition PIDF defaults (RUN_WITHOUT_ENCODER motor mode).
-    public static final double DEFAULT_KP = 0.0025;
-    /** Small trim only; a larger integral caused a +100 RPM rebound after each shot. */
-    public static final double DEFAULT_KI = 0.00010;
-    public static final double DEFAULT_KD = 0.0; // 0.0001
-    /**
-     * The 3000 RPM test held mostly at 2957/3000 RPM with the old 0.000395 value.
-     * This supplies the missing steady torque while P handles shot recovery.
-     */
-    public static final double DEFAULT_KF = 0.000414;
+    public static final double DEFAULT_KP = 0.0018;
+    /** Zero integral to completely eliminate windup/overshoot during spin-up. */
+    public static final double DEFAULT_KI = 0.0000;
+    /** Derivative damping prevents flywheel from blowing past setpoint. */
+    public static final double DEFAULT_KD = 0.00005;
+    /** Calibrated feedforward kF (0.000365) provides ~51% steady-state power at 3000 RPM. */
+    public static final double DEFAULT_KF = 0.000365;
     /** Smooths the 42.9 RPM encoder steps before they reach the controller. */
     public static final double VELOCITY_FILTER_ALPHA = 0.35;
     /** Integral only corrects small steady errors; it must not build during spin-up. */
@@ -107,7 +109,6 @@ public class shooterSubsystem {
     public void setShooterEnabled(boolean enabled) {
         if (this.enabled == enabled) return;
         this.enabled = enabled;
-        robot.setShooterIndicatorEnabled(enabled);
 
         if (!enabled) {
             commandedRpm = 0;
@@ -350,7 +351,6 @@ public class shooterSubsystem {
 
     public void stop() {
         enabled = false;
-        robot.setShooterIndicatorEnabled(false);
         commandedRpm = 0;
         readyLoops = 0;
         atSpeed = false;
