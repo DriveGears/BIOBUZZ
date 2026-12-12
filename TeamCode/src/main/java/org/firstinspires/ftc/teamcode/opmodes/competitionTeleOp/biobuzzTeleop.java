@@ -20,7 +20,7 @@ public abstract class biobuzzTeleop extends LinearOpMode {
     private static final double INTAKE_POWER = 1.0;
     private static final double TRANSFER_POWER = 1.0;
     private static final double TRANSFER_TICKS_PER_REVOLUTION = 28.0;
-    private static final double MANUAL_TURRET_POWER = 0.40;
+    private static final double MANUAL_TURRET_POWER = 0.60;
     private static final double DRIVE_STICK_DEADBAND = 0.05;
     private static final double DASHBOARD_PERIOD_SECONDS = 0.050;
     private static final double OUTTAKE_CURRENT_SAMPLE_SECONDS = 0.100;
@@ -65,6 +65,7 @@ public abstract class biobuzzTeleop extends LinearOpMode {
 
         rec = FlightRecorder.start("teleop");
         Map<String, String> cfg = turretSubsystem.configSnapshot();
+        cfg.putAll(shooter.configSnapshot());
         cfg.put("opmode", getClass().getSimpleName());
         cfg.put("tune_version", turretSubsystem.TUNE_VERSION);
         rec.writeConfig(cfg);
@@ -78,7 +79,9 @@ public abstract class biobuzzTeleop extends LinearOpMode {
         shooter.setTargetRpm(shooterSubsystem.COMPETITION_RPM);
 
         while (!isStarted() && !isStopRequested()) {
+            turret.refreshVisionPipeline();
             telemetry.addLine("Robot Initialized with Turret & Robot-Centric Drive");
+            telemetry.addData("Limelight Pipeline", turret.getVisionPipelineStatus());
             telemetry.addData("Fixed Alliance", turret.getAlliance());
             telemetry.addLine("Auto-aim will start ENABLED");
             addControlsTelemetry();
@@ -227,6 +230,7 @@ public abstract class biobuzzTeleop extends LinearOpMode {
                         transferCommand, transferRpm);
 
                 telemetry.addData("Turret Mode", autoAimEnabled ? "AUTO-AIM" : "MANUAL");
+                telemetry.addData("Limelight Pipeline", turret.getVisionPipelineStatus());
                 telemetry.addData("Aim Source", "%s (%s)",
                         turret.getTrackingState(), turret.getTrackingStateReason());
                 telemetry.addData("Target Visible", turret.hasTarget()
