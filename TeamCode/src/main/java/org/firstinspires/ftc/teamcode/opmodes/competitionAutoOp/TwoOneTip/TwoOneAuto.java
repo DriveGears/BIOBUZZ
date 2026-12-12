@@ -129,7 +129,7 @@ public abstract class TwoOneAuto extends OpMode {
                 ),
                 waitMs(100),
                 instant(() -> robot.transfer.setPower(1.0)),
-                waitMs(1000),
+                waitMs(1800),
 
                 // 2. Transfer turns OFF, turn INTAKE ON as it leaves startPose -> gardenLineupPose -> gardenPose
                 instant(() -> {
@@ -155,7 +155,7 @@ public abstract class TwoOneAuto extends OpMode {
                 ),
                 waitMs(100),
                 instant(() -> robot.transfer.setPower(1.0)),
-                waitMs(1000),
+                waitMs(1800),
 
                 // 5. Transfer turns OFF, keep outtake ON, move to flowerPose2
                 instant(() -> robot.transfer.setPower(0)),
@@ -178,7 +178,7 @@ public abstract class TwoOneAuto extends OpMode {
                 ),
                 waitMs(100),
                 instant(() -> robot.transfer.setPower(1.0)),
-                waitMs(1000),
+                waitMs(1800),
 
                 // 8. Transfer OFF, move to lineup -> flowerPose (800ms wait at flowerPose to collect)
                 instant(() -> robot.transfer.setPower(0)),
@@ -188,7 +188,7 @@ public abstract class TwoOneAuto extends OpMode {
 
                 // 9. Move flowerToShoot & shoot
                 follow(follower, flowerToShoot()),
-                shootAtUpwardCell(1000),
+                shootAtUpwardCell(1800),
 
                 // 10. Park
                 instant(() -> {
