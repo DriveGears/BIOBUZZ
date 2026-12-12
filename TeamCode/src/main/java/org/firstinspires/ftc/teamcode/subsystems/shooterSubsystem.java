@@ -41,6 +41,10 @@ public class shooterSubsystem {
     public static final double BATTERY_SAMPLE_SECONDS = 0.25;
     public static final double VELOCITY_FILTER_ALPHA = 0.65;
     public static final double VELOCITY_FILTER_PERIOD_SECONDS = 0.020;
+    public static final boolean SPIKE_REJECTION_ENABLED = true;
+    public static final double MAX_PLAUSIBLE_RISE_RPM_PER_SECOND = 15000.0;
+    public static final double SPIKE_QUANTUM_ALLOWANCE_RPM = 43.0;
+    public static final int MAX_CONSECUTIVE_SPIKE_REJECTIONS = 3;
     /** Integral only corrects small steady errors; it must not build during spin-up. */
     public static final double INTEGRAL_ZONE_RPM = 60.0;
     private static final double MAX_INTEGRAL_SUM = 150.0;
@@ -79,6 +83,11 @@ public class shooterSubsystem {
     private double lastError = 0.0;
     private double filteredActualTps;
     private boolean velocityFilterInitialized;
+    private double lastAcceptedTps;
+    private boolean lastAcceptedValid;
+    private int consecutiveSpikeRejections;
+    private boolean spikeRejectedThisLoop;
+    private int totalSpikeRejections;
     private boolean fastRecoveryActive;
     private double kP = DEFAULT_KP;
     private double kI = DEFAULT_KI;
@@ -195,6 +204,20 @@ public class shooterSubsystem {
 
         double targetTPS = rpmToTicksPerSecond(commandedRpm);
         double actualTPS = robot.outtake.getVelocity();
+        if (SPIKE_REJECTION_ENABLED && lastAcceptedValid
+                && ticksPerSecondToRpm(actualTPS - lastAcceptedTps)
+                > MAX_PLAUSIBLE_RISE_RPM_PER_SECOND * dt + SPIKE_QUANTUM_ALLOWANCE_RPM
+                && consecutiveSpikeRejections < MAX_CONSECUTIVE_SPIKE_REJECTIONS) {
+            actualTPS = lastAcceptedTps;
+            consecutiveSpikeRejections++;
+            totalSpikeRejections++;
+            spikeRejectedThisLoop = true;
+        } else {
+            lastAcceptedTps = actualTPS;
+            lastAcceptedValid = true;
+            consecutiveSpikeRejections = 0;
+            spikeRejectedThisLoop = false;
+        }
         double rawErrorRpm = ticksPerSecondToRpm(targetTPS - actualTPS);
         boolean transferFeeding = robot.transfer.getPower() > 0.05;
         boolean commandAtRequestedSpeed = Math.abs(commandedRpm - targetRpm)
@@ -365,6 +388,12 @@ public class shooterSubsystem {
         config.put("shooter.feedforward_reference_volts", String.valueOf(FEEDFORWARD_REFERENCE_VOLTS));
         config.put("shooter.velocity_filter_alpha", String.valueOf(VELOCITY_FILTER_ALPHA));
         config.put("shooter.velocity_filter_period_seconds", String.valueOf(VELOCITY_FILTER_PERIOD_SECONDS));
+        config.put("shooter.spike_rejection_enabled", String.valueOf(SPIKE_REJECTION_ENABLED));
+        config.put("shooter.max_plausible_rise_rpm_per_second",
+                String.valueOf(MAX_PLAUSIBLE_RISE_RPM_PER_SECOND));
+        config.put("shooter.spike_quantum_allowance_rpm", String.valueOf(SPIKE_QUANTUM_ALLOWANCE_RPM));
+        config.put("shooter.max_consecutive_spike_rejections",
+                String.valueOf(MAX_CONSECUTIVE_SPIKE_REJECTIONS));
         config.put("shooter.recovery_boost", String.valueOf(FEED_RECOVERY_POWER_BOOST));
         config.put("shooter.recovery_full_error_rpm", String.valueOf(FEED_RECOVERY_FULL_ERROR_RPM));
         config.put("shooter.recovery_entry_error_rpm", String.valueOf(FEED_RECOVERY_MIN_ERROR_RPM));
@@ -383,6 +412,12 @@ public class shooterSubsystem {
         recorder.put("shoot_distance_bucket_in", distanceBucketIn);
         recorder.put("shoot_cmd_rpm", commandedRpm);
         recorder.put("shoot_actual_rpm", actualRpm);
+        recorder.put("shoot_accepted_rpm", lastAcceptedValid
+                ? ticksPerSecondToRpm(lastAcceptedTps) : Double.NaN);
+        recorder.put("shoot_accepted_valid", lastAcceptedValid);
+        recorder.put("shoot_spike_rejected", spikeRejectedThisLoop);
+        recorder.put("shoot_spike_rejections_consecutive", consecutiveSpikeRejections);
+        recorder.put("shoot_spike_rejections_total", totalSpikeRejections);
         recorder.put("shoot_control_rpm", ticksPerSecondToRpm(filteredActualTps));
         recorder.put("shoot_error_rpm", targetRpm - actualRpm);
         recorder.put("shoot_at_speed", atSpeed);
@@ -433,6 +468,10 @@ public class shooterSubsystem {
         lastError = 0.0;
         filteredActualTps = 0.0;
         velocityFilterInitialized = false;
+        lastAcceptedTps = 0.0;
+        lastAcceptedValid = false;
+        consecutiveSpikeRejections = 0;
+        spikeRejectedThisLoop = false;
         fastRecoveryActive = false;
         readySeconds = 0;
         atSpeed = false;

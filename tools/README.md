@@ -192,6 +192,44 @@ angles, then change one parameter at a time and save loop/config/events files.
 
 # Shooter RPM tuning
 
+The December 12 spike-rejection trial enables only
+`shooterSubsystem.SPIKE_REJECTION_ENABLED`. Set it to `false` to restore the
+previous velocity-control behavior. Gains, the RPM table, recovery boost,
+readiness thresholds, first-shot targeting, and turret control retain their
+existing values.
+
+Before the velocity filter, recovery logic, and readiness checks, an upward RPM
+step larger than `15000 * dtSeconds + 43` reuses the last accepted sample.
+Downward steps pass through. After three consecutive rejections the next sample
+is accepted to avoid holding an old speed indefinitely. A longer disturbance
+can therefore still reach the controller; this bounded filter needs robot
+testing. The first sample after enabling or resetting PID also passes through.
+
+`shoot_actual_rpm` and `getActualRpm()` still report the raw hardware reading.
+Compare them with `shoot_accepted_rpm` and `shoot_control_rpm`. New columns
+`shoot_accepted_valid`, `shoot_spike_rejected`,
+`shoot_spike_rejections_consecutive`, and `shoot_spike_rejections_total` show
+filter state. The total counts rejections over the subsystem instance's lifetime;
+PID resets clear the accepted baseline and consecutive count. Configuration
+snapshots include the feature flag, rise limit, quantum allowance, and rejection
+limit.
+
+Test this feature alone in `Shooter RPM Tester`: normal spin-up, single shots,
+then complete bursts. Check that upward glitches are rejected and real shot
+drops remain visible in accepted RPM. Save the loop/config files before changing
+gains or adding first-shot compensation. Compile and simulated checks do not
+validate behavior on the robot.
+
+Software checks for this trial passed 40 controller assertions covering upward
+spikes, encoder quantization, plausible rises, shot drops, readiness, the
+three-rejection limit, and resets. With the flag disabled, all original recorder
+channels matched the pre-change controller across 2,000 deterministic samples.
+Replaying the December 11 22:14 log rejected 70 samples and passed all 7,930
+checked downward/non-increasing samples. There were 18 bounded acceptances after
+three rejections, confirming that the filter does not eliminate every sustained
+bad reading. Replay supplies recorded velocities rather than a physical flywheel
+model and cannot predict shot outcomes or closed-loop motor response.
+
 The December 11 retest defaults are P=0.0018, I=0.00010, D=0, F=0.000405.
 These are a conservative adjustment from the 20:39:06 shooter RPM log, pending
 a robot retest. `Shooter RPM Tester` inherits these defaults, as do competition
