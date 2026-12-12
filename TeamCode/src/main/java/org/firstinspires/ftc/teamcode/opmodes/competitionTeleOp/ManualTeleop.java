@@ -14,7 +14,7 @@ public class ManualTeleop extends LinearOpMode {
 
     private static final double INTAKE_POWER = 1.0;
     private static final double TRANSFER_POWER = 1.0;
-    private static final double MANUAL_TURRET_POWER = 0.40;
+    private static final double MANUAL_TURRET_POWER = 0.60;
     private static final double DRIVE_STICK_DEADBAND = 0.05;
 
     private boolean intakeToggle;

@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.opmodes.testing;
 
 import com.acmerobotics.dashboard.FtcDashboard;
+import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -11,8 +12,14 @@ import org.firstinspires.ftc.teamcode.subsystems.FlightRecorder;
 import org.firstinspires.ftc.teamcode.subsystems.shooterSubsystem;
 import org.firstinspires.ftc.teamcode.subsystems.turretSubsystem;
 
+@Config
 @TeleOp(name = "Shooter RPM Tester", group = "Testing")
 public class ShooterRpmTester extends LinearOpMode {
+
+    public static double SHOOTER_KP = shooterSubsystem.DEFAULT_KP;
+    public static double SHOOTER_KI = shooterSubsystem.DEFAULT_KI;
+    public static double SHOOTER_KD = shooterSubsystem.DEFAULT_KD;
+    public static double SHOOTER_KF = shooterSubsystem.DEFAULT_KF;
 
     private static final double INTAKE_POWER = 1.0;
     private static final double TICKS_PER_REV = 28.0;
@@ -26,11 +33,14 @@ public class ShooterRpmTester extends LinearOpMode {
     public void runOpMode() {
         Hardware.resetInstance();
         Hardware robot = Hardware.getInstance(hardwareMap);
+        robot.enableManualBulkReads();
         shooterSubsystem shooter = new shooterSubsystem(robot);
+        shooter.setPidfGains(SHOOTER_KP, SHOOTER_KI, SHOOTER_KD, SHOOTER_KF);
         turretSubsystem turret = new turretSubsystem(robot);
         FtcDashboard dashboard = FtcDashboard.getInstance();
         FlightRecorder recorder = FlightRecorder.start("shooter_rpm_test");
         java.util.Map<String, String> config = turretSubsystem.configSnapshot();
+        config.putAll(shooter.configSnapshot());
         config.put("opmode", "ShooterRpmTester");
         config.put("shooter_rpm_step", String.valueOf(SHOOTER_RPM_STEP));
         config.put("transfer_rpm_step", String.valueOf(TRANSFER_RPM_STEP));
@@ -53,14 +63,17 @@ public class ShooterRpmTester extends LinearOpMode {
         boolean lastDpadLeft = false;
         boolean lastDpadRight = false;
 
-        telemetry.addLine("Shooter & Transfer RPM Tester Ready");
-        telemetry.addLine("LT (tap): Toggle Shooter | RT (tap): Toggle Intake");
-        telemetry.addLine("A (hold): Transfer | D-pad Up/Down: Shooter +/-25 RPM");
-        telemetry.addLine("D-pad L/R: Transfer +/-100 RPM | X: RED tags | Y: BLUE tags");
-        telemetry.addLine("Turret motor is disabled in this test; Limelight is distance-only.");
-        telemetry.update();
-
-        waitForStart();
+        while (!isStarted() && !isStopRequested()) {
+            turret.refreshVisionPipeline();
+            telemetry.addLine("Shooter & Transfer RPM Tester Ready");
+            telemetry.addData("Limelight Pipeline", turret.getVisionPipelineStatus());
+            telemetry.addLine("LT (tap): Toggle Shooter | RT (tap): Toggle Intake");
+            telemetry.addLine("A (hold): Transfer | D-pad Up/Down: Shooter +/-25 RPM");
+            telemetry.addLine("D-pad L/R: Transfer +/-100 RPM | X: RED tags | Y: BLUE tags");
+            telemetry.addLine("Turret motor is disabled in this test; Limelight is distance-only.");
+            telemetry.update();
+            idle();
+        }
         if (isStopRequested()) {
             turret.stop();
             shooter.stop();
@@ -118,6 +131,15 @@ public class ShooterRpmTester extends LinearOpMode {
                 }
                 lastDpadDown = currentDpadDown;
 
+                if (validGain(SHOOTER_KP) && validGain(SHOOTER_KI)
+                        && validGain(SHOOTER_KD) && validGain(SHOOTER_KF)
+                        && (shooter.getKp() != SHOOTER_KP || shooter.getKi() != SHOOTER_KI
+                        || shooter.getKd() != SHOOTER_KD || shooter.getKf() != SHOOTER_KF)) {
+                    shooter.setPidfGains(SHOOTER_KP, SHOOTER_KI, SHOOTER_KD, SHOOTER_KF);
+                    config.putAll(shooter.configSnapshot());
+                    recorder.writeConfig(config);
+                    recorder.event("SHOOTER_PIDF " + shooter.configSnapshot());
+                }
                 shooter.setShooterEnabled(shooterOn);
                 shooter.update(dtSeconds);
 
@@ -165,7 +187,10 @@ public class ShooterRpmTester extends LinearOpMode {
                 telemetry.addData("Shooter Status", shooterOn ? (shooter.isAtSpeed() ? "READY" : "SPINNING UP") : "OFF");
                 telemetry.addData("Shooter Target RPM", "%.0f", targetRpm);
                 telemetry.addData("Shooter Actual RPM", "%.0f", shooter.getActualRpm());
+                telemetry.addData("Shooter PIDF", "P=%.6f I=%.6f D=%.6f F=%.6f",
+                        shooter.getKp(), shooter.getKi(), shooter.getKd(), shooter.getKf());
                 telemetry.addData("Selected Alliance", turret.getAlliance());
+                telemetry.addData("Limelight Pipeline", turret.getVisionPipelineStatus());
                 telemetry.addData("Visible Tags", "%s", turret.getVisibleTagIds());
                 telemetry.addData("TARGET DISTANCE", formatUsedDistance(turret));
                 telemetry.addData("Raw Vision Distance", formatDistance(
@@ -239,6 +264,10 @@ public class ShooterRpmTester extends LinearOpMode {
 
     private void putIfFinite(TelemetryPacket packet, String key, double value) {
         if (Double.isFinite(value)) packet.put(key, value);
+    }
+
+    private boolean validGain(double gain) {
+        return Double.isFinite(gain) && gain >= 0;
     }
 
     private String formatUsedDistance(turretSubsystem turret) {

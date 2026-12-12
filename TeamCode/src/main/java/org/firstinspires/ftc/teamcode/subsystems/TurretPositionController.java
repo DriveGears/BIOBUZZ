@@ -30,7 +30,8 @@ final class TurretPositionController {
             double positionToleranceTicks) {
         boolean withinPositionTolerance = Math.abs(positionErrorTicks)
                 <= Math.max(0, positionToleranceTicks);
-        if (withinPositionTolerance && Math.abs(targetVelocityTicksPerSecond) < 2.0) {
+        if (withinPositionTolerance && Math.abs(targetVelocityTicksPerSecond) < 2.0
+                && Math.abs(measuredVelocityTicksPerSecond) < 2.0) {
             return new Output(0, 0, 0, 0);
         }
 

@@ -15,7 +15,7 @@ public class turretTest extends LinearOpMode {
 
     private static final double DRIVE_SPEED = 0.80;
     private static final double STRAFE_MULTIPLIER = 1.10;
-    private static final double MANUAL_TURRET_POWER = 0.40;
+    private static final double MANUAL_TURRET_POWER = 0.60;
     private static final double INTAKE_POWER = 1.0;
     private static final double TRANSFER_POWER = 1.0;
     /** Official cluster dimensions are intentionally excluded; these are robot calibrations. */
@@ -23,7 +23,7 @@ public class turretTest extends LinearOpMode {
         FINAL_AIM_OFFSET_DEG("AIM_OFFSET_DEG", "deg", 0.10,
                 "Final left/right trim applied to every shot"),
         AIM_ANGLE_SCALE("AIM_ANGLE_SCALE", "x", 0.005,
-                "Corrects turret angle scale equally on both sides"),
+                "Above 1 aims farther left/right; below 1 pulls inward, mirrored about forward"),
         CAMERA_LEFT_OF_SHOOTER_IN("CAMERA_LEFT_OF_SHOOTER_IN", "in", 0.10,
                 "Measured camera position left of the shooter axis"),
         CAMERA_HEIGHT_IN("CAMERA_HEIGHT_IN", "in", 0.10,
@@ -86,6 +86,7 @@ public class turretTest extends LinearOpMode {
         java.util.Map<String, String> cfg = turretSubsystem.configSnapshot();
         cfg.put("opmode", "turret_biobuzzTestTeleOp");
         cfg.put("tune_version", turretSubsystem.TUNE_VERSION);
+        cfg.putAll(shooter.configSnapshot());
         rec.writeConfig(cfg);
         turret.setRecorder(rec);
         rec.event("--- ODOMETRY INIT ---\n" + robot.getOdometryReport());
@@ -101,6 +102,8 @@ public class turretTest extends LinearOpMode {
         telemetry.addLine("LED: blue=manual, red=aligning, yellow=landmark/odometry lock, green=direct target lock");
         turretSubsystem.Alliance testAlliance = turretSubsystem.Alliance.BLUE;
         while (!isStarted() && !isStopRequested()) {
+            turret.refreshVisionPipeline();
+            telemetry.addData("Limelight Pipeline", turret.getVisionPipelineStatus());
             if (gamepad1.x) testAlliance = turretSubsystem.Alliance.RED;
             if (gamepad1.b) testAlliance = turretSubsystem.Alliance.BLUE;
             turret.setAlliance(testAlliance);
@@ -242,6 +245,7 @@ public class turretTest extends LinearOpMode {
                         turret.getUpdateMicros());
                 telemetry.addData("Drive", "Fwd=%.2f, Strafe=%.2f, Turn=%.2f", forward, strafe, turn);
                 telemetry.addData("Turret Mode", autoAim ? "AUTO-AIM" : "MANUAL");
+                telemetry.addData("Limelight Pipeline", turret.getVisionPipelineStatus());
                 telemetry.addData("Aim Source", "%s (%s)",
                         turret.getTrackingState(), turret.getTrackingStateReason());
                 telemetry.addData("LED Command", shooter.isEnabled()
