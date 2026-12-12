@@ -129,7 +129,7 @@ public abstract class TwoOneAuto extends OpMode {
                 ),
                 waitMs(100),
                 instant(() -> robot.transfer.setPower(1.0)),
-                waitMs(1000),
+                waitMs(1800),
 
                 // 2. Transfer turns OFF, turn INTAKE ON as it leaves startPose -> gardenLineupPose -> gardenPose
                 instant(() -> {
