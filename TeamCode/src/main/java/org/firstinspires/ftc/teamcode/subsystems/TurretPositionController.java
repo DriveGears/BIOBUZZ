@@ -1,0 +1,52 @@
+package org.firstinspires.ftc.teamcode.subsystems;
+
+/**
+ * Pure turret motor controller. Target selection, vision, odometry, limits,
+ * and hardware writes deliberately live outside this class.
+ */
+final class TurretPositionController {
+
+    static final class Output {
+        final double proportional;
+        final double damping;
+        final double staticFriction;
+        final double power;
+
+        Output(double proportional, double damping, double staticFriction, double power) {
+            this.proportional = proportional;
+            this.damping = damping;
+            this.staticFriction = staticFriction;
+            this.power = power;
+        }
+    }
+
+    Output calculate(
+            double positionErrorTicks,
+            double targetVelocityTicksPerSecond,
+            double measuredVelocityTicksPerSecond,
+            double positionKp,
+            double velocityKd,
+            double staticFrictionPower,
+            double positionToleranceTicks) {
+        boolean withinPositionTolerance = Math.abs(positionErrorTicks)
+                <= Math.max(0, positionToleranceTicks);
+        if (withinPositionTolerance && Math.abs(targetVelocityTicksPerSecond) < 2.0
+                && Math.abs(measuredVelocityTicksPerSecond) < 2.0) {
+            return new Output(0, 0, 0, 0);
+        }
+
+        double proportional = withinPositionTolerance ? 0 : positionKp * positionErrorTicks;
+        // Damping relative to the requested velocity both damps overshoot while stopped
+        // and supplies the velocity feedforward needed to follow a moving target.
+        double damping = velocityKd
+                * (targetVelocityTicksPerSecond - measuredVelocityTicksPerSecond);
+        double motionDemand = proportional + damping;
+        double staticFriction = staticFrictionPower == 0 || motionDemand == 0 ? 0
+                : Math.copySign(Math.abs(staticFrictionPower), motionDemand);
+        return new Output(
+                proportional,
+                damping,
+                staticFriction,
+                proportional + damping + staticFriction);
+    }
+}
