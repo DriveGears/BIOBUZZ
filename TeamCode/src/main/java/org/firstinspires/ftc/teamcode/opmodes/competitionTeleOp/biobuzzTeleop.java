@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.opmodes.competitionTeleOp;
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
@@ -175,6 +176,8 @@ public abstract class biobuzzTeleop extends LinearOpMode {
                 // forward transfer directly. The driver decides when to release a shot.
                 boolean shotReady = shooter.isAtSpeed()
                         && (!autoAimEnabled || turret.isAimReady());
+                double percentErrorShooter = Math.abs(shooter.getCommandedRpm() - shooter.getActualRpm()) / 100.0;
+                double percentErrorTurret = Math.abs(turret.getTargetTicks() - turret.getCurrentTicks()) / 100.0;
                 boolean transferFeeding = transferRequested;
                 if (transferFeeding) {
                     robot.transfer.setPower(TRANSFER_POWER);
@@ -189,6 +192,14 @@ public abstract class biobuzzTeleop extends LinearOpMode {
                     try {
                         outtakeCurrentAmps = robot.readOuttakeCurrentAmps();
                     } catch (Throwable ignored) { }
+                }
+
+                if (percentErrorTurret < 0.10) {
+                    gamepad1.setLedColor(0.0, 1.0, 0.0, Gamepad.LED_DURATION_CONTINUOUS);
+                    gamepad1.rumble(1.0 - (Math.min(1.0, percentErrorShooter)), 1.0 - (Math.min(1.0, percentErrorShooter)), Gamepad.RUMBLE_DURATION_CONTINUOUS);
+                } else {
+                    gamepad1.setLedColor(0.0, 0.0, 0.0, Gamepad.LED_DURATION_CONTINUOUS);
+                    gamepad1.stopRumble();
                 }
 
                 double transferCommand = transferFeeding ? TRANSFER_POWER

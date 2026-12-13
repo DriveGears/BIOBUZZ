@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.opmodes.competitionAutoOp.TwoTip;
 
+import com.pedropathing.ivy.commands.Commands;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.pedropathing.follower.Follower;
@@ -21,6 +22,8 @@ import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.groups.Groups.race;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
+
+import java.util.function.BooleanSupplier;
 
 /** Abstract base class for alliance-specific competition Autonomous routines. */
 public abstract class TwoTipAuto extends OpMode {
@@ -52,11 +55,13 @@ public abstract class TwoTipAuto extends OpMode {
     protected Pose getStartPose() { return poseFactory.of(32.0, 9.1, 180); }
     protected Pose getFlowerLineupPose() { return poseFactory.of(7.6, 58.0, 195.3); }
     protected Pose getFlowerPose() { return poseFactory.of(3.0, 55.9, 189.5); }
-    protected Pose getShoot2Pose() { return poseFactory.of(29.0, 122.0, 81.1); }
-    protected Pose getFlower2LineupPose() { return poseFactory.of(35.35, 128.0, 81.1); }
-    protected Pose getFlowerPose2() { return poseFactory.of(33.3, 131, 80.04); }
-    protected Pose getParkPose() { return poseFactory.of(2.0, 94.6, 359.7); }
-//    protected Pose getParkPose() { return poseFactory.of(2.0, 121.2, 359.7); } far side park
+    protected Pose getShoot2Pose() { return poseFactory.of(29.0, 125.0, 81.1); }
+//    protected Pose getShoot2Pose() { return poseFactory.of(29.0, 125.0, 81.1); }
+    protected Pose getFlower2LineupPose() { return poseFactory.of(34.98, 128.0, 81.1); }
+    protected Pose getFlowerPose2() { return poseFactory.of(32.1, 131, 80.04); }
+
+//    protected Pose getParkPose() { return poseFactory.of(2.0, 94.6, 359.7); }
+    protected Pose getParkPose() { return poseFactory.of(2.0, 121.2, 359.7); }
 
     protected Path startToFlowerLineup() {
         return line(getStartPose(), getFlowerLineupPose()).linear(getStartPose(), getFlowerLineupPose());
@@ -112,16 +117,26 @@ public abstract class TwoTipAuto extends OpMode {
                 }),
                 race(
                         waitUntil(() -> shooter.isAtSpeed() && turret.isAimReady()),
+                        sequential(
+                                waitMs(400),
+                                waitUntil(() -> !true)
+                        ),
                         waitMs(AIM_WAIT_MS)
                 ),
                 instant(() -> shotSkipped = !(shooter.isAtSpeed() && turret.isAimReady())),
-                waitMs(SHOT_SETTLE_MS),
-                instant(() -> robot.transfer.setPower(1.0)),
-                waitMs(feedMs),
+                Commands.conditional(
+                        () -> true,
+                        sequential(
+                                waitMs(SHOT_SETTLE_MS),
+                                instant(() -> robot.transfer.setPower(1.0)),
+                                waitMs(feedMs),
+                                instant(() -> robot.transfer.setPower(0))
+                        ),
                 instant(() -> {
                     robot.transfer.setPower(0);
-                    turret.setAutoAimEnabled(false);
+//                    turret.setAutoAimEnabled(false);
                 })
+                ) // THIS IS THE COMPLETE ONE
         );
     }
 
@@ -130,18 +145,18 @@ public abstract class TwoTipAuto extends OpMode {
                 shootAtUpwardCell(SHOT_FEED_MS),
                 instant(() -> {
                     robot.transfer.setPower(0);
-                    turret.setAutoAimEnabled(false);
+//                    turret.setAutoAimEnabled(false);
                 }),
                 drive(startToFlowerLineup(), DRIVE_TO_FLOWER1_LINEUP_MS),
                 waitMs(SETTLE_MS),
                 instant(() -> turret.setAutoAimEnabled(true)),
                 drive(flowerLineupToFlower(), DRIVE_TO_FLOWER1_MS),
                 collectFromFlower(),
-                instant(() -> turret.setAutoAimEnabled(false)),
+//                instant(() -> turret.setAutoAimEnabled(false)),
                 drive(flowerToShoot2(), DRIVE_TO_SHOOT2_MS),
                 waitMs(SETTLE_MS),
                 shootAtUpwardCell(SHOT_FEED_MS + 1000),
-                instant(() -> turret.setAutoAimEnabled(false)),
+//                instant(() -> turret.setAutoAimEnabled(false)),
                 drive(shoot2ToFlower2Lineup(), DRIVE_TO_FLOWER2_LINEUP_MS),
                 waitMs(SETTLE_MS),
                 instant(() -> turret.setAutoAimEnabled(true)),
@@ -149,9 +164,9 @@ public abstract class TwoTipAuto extends OpMode {
                 collectFromFlower(),
                 shootAtUpwardCell(SHOT_FEED_MS + 1000),
                 instant(() -> {
-                    shooter.setShooterEnabled(false);
+//                    shooter.setShooterEnabled(false);
                     robot.intake.setPower(0);
-                    turret.setAutoAimEnabled(false);
+//                    turret.setAutoAimEnabled(false);
                 }),
                 drive(park(), DRIVE_TO_PARK_MS)
         );

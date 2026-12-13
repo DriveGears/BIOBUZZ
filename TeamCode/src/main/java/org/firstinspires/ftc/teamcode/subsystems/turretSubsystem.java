@@ -61,7 +61,7 @@ public class turretSubsystem {
     /**
      * Constant left/right calibration applied after AIM_ANGLE_SCALE.
      * Positive values move the requested target toward increasing turret ticks.
-     * Use the turret test OpMode's live trim to find this value, then copy the
+     * Use the turret test OpMode's live trim t5go find this value, then copy the
      * resulting total offset here for competition.
      */
     public static double AIM_OFFSET_DEG = 0.0;

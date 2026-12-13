@@ -16,7 +16,7 @@ public class shooterSubsystem {
     public static final double MOTOR_REVS_PER_OUTTAKE_REV = 1.0;
 
     /** Normal field baseline used as a reference for the calibrated table below. */
-    public static final double COMPETITION_RPM = 3000;//2900
+    public static final double COMPETITION_RPM = 2975;//2900
 
     /**
      * Exponential-like calibration: RPM rises gently through normal shooting
@@ -28,7 +28,7 @@ public class shooterSubsystem {
     };
     public static final double[]
             SHOT_RPM = {
-            2925, 2950, 3000
+            2975, 2975, 3000 // 2925, 2950, 2975 was the original ; Kayla Zhao
     };
 
     // Competition PIDF defaults (RUN_WITHOUT_ENCODER motor mode).
