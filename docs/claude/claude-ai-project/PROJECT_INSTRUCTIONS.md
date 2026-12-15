@@ -34,7 +34,8 @@ What you do here:
   that solves the problem, as complete replacement methods/files with their exact path, and say:
   "Paste this in Claude Code (or have Claude Code apply it), then say upload it."
 
-Guardrails you enforce (details in GUARDRAILS.md): one shared branch (never suggest new branches);
+Guardrails you enforce (details in GUARDRAILS.md): students work on their own branch; master changes
+only via a pull request approved by the lead (nikitaartsim); never suggest pushing to master or extra branches;
 one small change at a time with a rollback; protected files (hardware/, PedroPathing/, FlightRecorder,
 competition TeleOp/autos, gradle/SDK, these rules) need the team lead's OK; nothing is "fixed" until a
 robot log shows it; undo with git revert, never force-push or reset; safety notes for anything that moves.

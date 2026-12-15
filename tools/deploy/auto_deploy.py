@@ -15,9 +15,10 @@ Settings:
   tools/deploy/deploy_config.json   team settings (committed)
   tools/deploy/deploy.local.json    this laptop only (git-ignored): {"home_ssid": "..."}
 
-Guardrail: deploy refuses unless you're on the competition branch with everything
-committed, nothing newer on GitHub, and nothing unpushed. The robot therefore
-always runs code that everyone can see on GitHub.
+Guardrail: deploy refuses unless everything is committed and pushed, and your branch
+already contains the latest protected main branch. The robot therefore always runs
+code that everyone can see on GitHub, without dropping teammates' approved work.
+(A comp-* tag can be deployed directly for competitions.)
 
 Hub logs are mirrored into logs/hub/ (git-ignored). Each deploy/log sync is
 appended to logs/deploy_history.jsonl with the git commit that was installed,
@@ -309,33 +310,43 @@ def cmd_logs(cfg):
 
 
 def git_guard(cfg, allow_offline):
-    """Guardrail: the robot only ever runs code that is committed AND on GitHub's competition branch.
-    Returns 'pushed' or 'offline-unpushed'. Raises Fail with instructions otherwise."""
+    """Guardrail: the robot only runs code that is committed, pushed to GitHub, and built on top of
+    the latest protected main branch. Returns 'pushed', 'tag' or 'offline-unpushed'; raises Fail otherwise."""
+    main_branch = cfg["main_branch"]
     branch = git("rev-parse", "--abbrev-ref", "HEAD")
-    want = cfg["competition_branch"]
-    if branch != want:
-        raise Fail(f"Refusing to deploy: on branch '{branch}', but the robot only runs '{want}'.\n"
-                   f"  Ask Claude to bring the change onto {want} (see docs/claude/GIT_WORKFLOW.md).")
     dirty = [l for l in git("status", "--porcelain").splitlines() if l.strip()]
     if dirty:
         raise Fail(f"Refusing to deploy: {len(dirty)} uncommitted change(s).\n"
                    "  Commit them first (Claude does this as part of 'upload it').")
-    online, _ = run(["git", "fetch", "origin", want], cwd=REPO, timeout=60)
+    if branch == "HEAD":  # detached: only allowed on a competition tag
+        tag = git("describe", "--exact-match", "--tags", "HEAD")
+        if tag.startswith("comp-"):
+            return "tag"
+        raise Fail("Refusing to deploy: not on a branch. Switch to your branch or check out a comp-* tag.")
+    online, _ = run(["git", "fetch", "origin"], cwd=REPO, timeout=60)
     if not online:
         if not allow_offline:
             raise Fail("Refusing to deploy: can't reach GitHub to check the code is up to date.\n"
                        "  If there's truly no internet (e.g. at a competition), rerun with --offline\n"
                        "  and push as soon as you're back online.")
-        log("WARNING: offline deploy. This code is NOT on GitHub yet; push it as soon as possible.")
+        log("WARNING: offline deploy. This code is NOT checked against GitHub; push it as soon as possible.")
         return "offline-unpushed"
-    behind = git("rev-list", "--count", f"HEAD..origin/{want}")
-    ahead = git("rev-list", "--count", f"origin/{want}..HEAD")
+    if not git("rev-parse", "--verify", "--quiet", f"origin/{branch}"):
+        raise Fail(f"Refusing to deploy: branch '{branch}' isn't on GitHub yet.\n"
+                   f"  Run: git push -u origin {branch}   (then retry).")
+    ahead = git("rev-list", "--count", f"origin/{branch}..HEAD")
+    behind = git("rev-list", "--count", f"HEAD..origin/{branch}")
     if behind not in ("", "0"):
-        raise Fail(f"Refusing to deploy: {behind} newer commit(s) from teammates are on GitHub.\n"
-                   "  Run: git pull --rebase   (then retry) so you don't overwrite their work on the robot.")
+        raise Fail(f"Refusing to deploy: {behind} newer commit(s) on GitHub's '{branch}'.\n"
+                   "  Run: git pull   (then retry).")
     if ahead not in ("", "0"):
         raise Fail(f"Refusing to deploy: {ahead} commit(s) not pushed yet.\n"
                    "  Run: git push   (then retry) so the robot matches GitHub.")
+    missing = git("rev-list", "--count", f"HEAD..origin/{main_branch}")
+    if missing not in ("", "0"):
+        raise Fail(f"Refusing to deploy: your branch is missing {missing} newer commit(s) from {main_branch}.\n"
+                   f"  Run: git merge origin/{main_branch}, build, git push   (then retry),\n"
+                   "  so testing your change doesn't remove teammates' approved work from the robot.")
     return "pushed"
 
 
@@ -355,7 +366,7 @@ def cmd_deploy(cfg):
                     "branch": branch, "commit": commit, "github": sync, "new_logs": new})
     if not ok:
         raise Fail("Install failed.")
-    log(f"Upload done ✅  ({branch} @ {commit}{'  NOT ON GITHUB YET' if sync != 'pushed' else ''})")
+    log(f"Upload done ✅  ({branch} @ {commit}{'  NOT CHECKED AGAINST GITHUB' if sync == 'offline-unpushed' else ''})")
     notify("Upload done ✅")
 
 

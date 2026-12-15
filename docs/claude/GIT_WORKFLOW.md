@@ -1,83 +1,108 @@
-# Git workflow — one branch, small commits, always pushed
+# Git workflow — your own branch, approved merges into master
 
-Repo: https://github.com/DriveGears/BIOBUZZ — shared branch: the `competition_branch` in
-`tools/deploy/deploy_config.json` (currently `merge-master-odometry-fusion`). Read
-GUARDRAILS.md first; this file is the how-to.
+Repo: https://github.com/DriveGears/BIOBUZZ. Read GUARDRAILS.md first; this file is the how-to.
+
+## The model
+
+```
+master  (protected: the code the robot runs at competitions)
+  ▲  pull request, approved by the lead (nikitaartsim) + "build" check must pass, squash-merged
+  │
+<name>/<topic>   (a student's branch: push to it freely, test it on the robot)
+```
+
+- **`master` is protected on GitHub.** Nobody pushes to it directly. Changes reach it only
+  through a pull request (PR) that passes the automatic build check and is approved by the
+  lead (`approver` in `tools/deploy/deploy_config.json`; enforced by `.github/CODEOWNERS`).
+- **Students work on their own branch** and push to it as often as they like.
+- **Claude never approves or merges a PR**, never pushes to `master`, and never bypasses
+  branch protection, even on a laptop logged in as an admin.
+- Competition versions are tagged on master: `comp-<yyyy-mm-dd>-<event>` (e.g. `comp-2026-12-13-bolton`).
+
+## Keeping branches under control
+
+- **Name:** `<firstname>/<short-topic>`, lowercase with dashes: `kayla/2tip-shoot2-pose`, `edward/shooter-kf`.
+- **One active branch per person.** At session start, list theirs:
+  `git branch -r --list "origin/<name>/*"`. If one exists and isn't merged, continue on it
+  (or finish/PR it) instead of starting another. A second branch needs a reason (e.g. the
+  first is waiting for approval and the new work is unrelated).
+- **One topic per branch.** Unrelated work → finish and PR the current branch first.
+- **Short-lived:** aim to open the PR within a few days. GitHub deletes the branch
+  automatically when its PR is merged.
+- Report branches with no commits for 14+ days to the programmer at session start
+  (`git for-each-ref --sort=committerdate refs/remotes/origin --format='%(committerdate:short) %(refname:short)'`);
+  deleting them is the lead's call.
+- Never branch from another student's branch; always from the latest `origin/master`.
 
 ## Session start
 
 ```bash
-git status                      # anything uncommitted from last time? ask before discarding
-git fetch origin
-git switch <competition_branch> # only if not already on it and the tree is clean
-git pull --rebase               # start from everyone's latest work
+git status                         # leftovers? show `git diff --stat`, ask whose, commit or stash; never discard
+git fetch origin --prune
+git switch <name>/<topic>          # their existing branch, or create one:
+git switch -c <name>/<topic> origin/master
+git pull                           # their branch's latest (if it exists on GitHub)
+git merge origin/master            # bring in teammates' approved work (merge, never rebase a pushed branch)
 ```
-- Uncommitted leftovers from a previous session: show the programmer `git diff --stat`, ask
-  whose they are, and either commit them (if they build and someone vouches for them) or
-  `git stash push -m "<who/what>"`. Never silently discard them.
-- If the laptop is on another branch with unpushed commits, stop and ask; don't switch away
-  and strand that work.
+Conflicts in the merge → see below. If the laptop is on someone else's branch, ask before switching.
 
 ## Commit (every unit of work, before every upload)
 
 1. Build passes (`python3 tools/deploy/auto_deploy.py build`).
-2. `git add` only the files you changed for this task (check `git status`; never `git add -A`
-   blindly, so logs or someone's scratch files aren't included).
-3. Message format:
+2. `git add` only this task's files (check `git status`; never `git add -A` blindly).
+3. Message:
    ```
    <area>: <what changed> (<why / status>)
 
    Programmer: <name>
    Test: <not yet tested | robot-tested, log <stamp>_<name> — result>
    ```
-   `<area>` is one of `shooter`, `turret`, `vision`, `odometry`, `drive`, `intake`, `transfer`,
-   `auto`, `teleop`, `test`, `tools`, `docs`. Examples:
-   - `shooter: lower kF 0.000414→0.000405 (log 12-11 20:39 settled +28 RPM high)`
-   - `auto: move shoot2 pose 2 in left (2-tip red missed left twice)`
-   - Never "changes", "fix", "help me", "auto".
+   `<area>`: `shooter`, `turret`, `vision`, `odometry`, `drive`, `intake`, `transfer`, `auto`,
+   `teleop`, `test`, `tools`, `docs`. Never "changes", "fix", "help me", "auto".
+4. `git push` (first time: `git push -u origin <name>/<topic>`).
 
-## Push (before every upload; deploy refuses otherwise)
+## Testing a branch on the robot
 
-```bash
-git pull --rebase    # replay your commit on top of teammates' latest
-# conflicts? -> see below; never force anything
-./gradlew assembleDebug   # build again if the pull brought in changes
-git push
-```
+The deploy tool installs from the student's branch only if it's committed, pushed, and
+already contains the latest `origin/master` (so testing never removes teammates' approved
+work from the robot). Every install is recorded with the branch and commit.
+
+## Asking for approval (pull request into master)
+
+When the change is robot-tested (or is docs/tools only), use the `request-approval` skill:
+1. `git fetch origin && git merge origin/master`, build, push.
+2. `gh pr create --base master --head <branch>` with the template filled in: what, why,
+   **telemetry evidence** (log names + numbers), protected files touched, rollback.
+3. Tell the programmer it's waiting for the lead's approval, and give them the PR link.
+4. While waiting they may keep testing on the same branch (new pushes update the PR; the
+   lead's approval is dismissed if the code changes, so they re-check it).
+5. After merge: `git switch master && git pull`, `git branch -d <branch>` (local cleanup).
+
+Competition TeleOp/auto changes without robot-test evidence should not be proposed for
+approval; say so and plan the test instead.
 
 ## Conflicts
 
-- Both sides clearly independent (different lines/purposes): keep both, build, continue
-  (`git rebase --continue`).
-- Same lines changed differently (e.g. two people tuned the same constant): **stop**. Show the
-  programmer both values and the commits they came from (`git log -1 <sha>`), and ask which is
-  right. If unsure, keep the teammate's already-pushed value and re-apply yours as a separate,
-  tested change.
-- If it gets messy: `git rebase --abort` returns to before the pull; nothing is lost.
+- Independent changes (different lines/purposes): keep both, build, commit the merge.
+- Same lines changed differently (e.g. two people tuned the same constant): **stop**. Show
+  both values and their commits (`git log -1 <sha>`), and ask. If unsure, keep master's
+  (approved) value and re-apply theirs as a separate tested change.
+- Messy: `git merge --abort` returns to before the merge; nothing is lost.
 
 ## Undo
 
-- Pushed commit is bad → `git revert <sha>`, build, push, re-deploy. Message:
-  `Revert "<original subject>" (<why: log/observation>)`.
-- Unpushed local commit is bad → `git reset --soft HEAD~1` (keeps the edits) or fix forward.
+- Bad commit on their branch → `git revert <sha>`, build, push.
+- Bad change already on master → `git switch -c <name>/revert-<topic> origin/master`,
+  `git revert <merge-sha>`, build, push, PR it for approval (`Revert "<title>" (<why>)`).
+  If the robot is broken right now, deploy the last good tag or master commit while waiting.
 
 ## Offline (competition venue, no internet)
 
-- Commit as normal. Deploy with `python3 tools/deploy/auto_deploy.py deploy --offline`.
-- As soon as there's internet: `git pull --rebase && git push`. The deploy history marks
-  offline deploys `"github": "offline-unpushed"`; check for them at session start.
+Commit as normal; `python3 tools/deploy/auto_deploy.py deploy --offline`. Push as soon as
+there's internet. At events, prefer deploying master or the event's `comp-*` tag.
 
-## Never (blocked or forbidden)
+## Never (blocked in `.claude/settings.json` or by GitHub)
 
-Creating/deleting/renaming branches, force-push, `reset --hard` onto pushed history,
-interactive rebase, amending pushed commits, `git clean -fdx`, committing `logs/`/APKs/
-`local.properties`/`deploy.local.json`, merging other branches into the competition branch
-without the lead's OK.
-
-## Pull requests and other branches
-
-The team works on one branch, so PRs aren't part of the normal flow. The old branches
-(`master`, `pose-recorder-auto-tuning`, `pedroPathingTelop`, `turret-test`, `Annie-Auto`,
-`fieldOrientedTest`) are history. Bringing code over from one is a lead decision: copy the
-specific change in as a normal small commit (with `Ported from <branch>@<sha>` in the body);
-don't merge whole branches.
+Pushing to master, approving or merging PRs, force-push, deleting remote branches,
+`reset --hard`, rebasing pushed branches, `git branch -D`, `git clean`, committing `logs/`,
+APKs, `local.properties` or `deploy.local.json`.

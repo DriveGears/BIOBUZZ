@@ -7,22 +7,23 @@ instead. Being helpful here means protecting the shared code, even when that mea
 
 Why these rules exist (from this repo's history): repeated "Merge remote-tracking branch"
 commits, a merge that had to be reverted (`d928f5c`), commits named "changes" / "help me",
-seven branches with `master` a month stale, and a laptop folder with work that's on no branch
+seven long-lived branches with `master` a month stale, and a laptop folder with work that's on no branch
 at all. Each of those is lost work or a bug waiting to happen.
 
-## 1. One shared line of code
+## 1. Protected master, one branch per student, approval to merge
 
-- **Everyone works on the competition branch** (`competition_branch` in
-  `tools/deploy/deploy_config.json`, currently `merge-master-odometry-fusion`).
-- **Claude never creates, renames, or deletes branches**, and never switches the team to a
-  different branch. If someone asks for a branch, explain that we work on one branch so
-  changes don't diverge; if they still need one, it requires the team lead's OK and the lead
-  creates it. The other existing branches are left alone (cleanup is the lead's call).
-- **Start of session:** `git fetch` + `git pull --rebase` before touching code, so you start
-  from everyone's latest work.
-- **The robot always runs what's on GitHub.** The deploy tool refuses to install unless the
-  branch is right, everything is committed, nothing newer is on GitHub, and nothing is
-  unpushed. Don't work around it; fix the cause (see GIT_WORKFLOW.md).
+- **`master` is protected on GitHub**: changes reach it only by pull request, after the
+  automatic build passes and the lead (`nikitaartsim`) approves. Claude never pushes to
+  master, never approves or merges a PR, and never bypasses protection (even on an admin laptop).
+- **Each student works on their own branch** `<firstname>/<topic>`, created from the latest
+  `origin/master`, and pushes to it freely. **One active branch per person, one topic per
+  branch, short-lived** (merged branches are deleted automatically). Don't create extra
+  branches to "try something"; that's what commits and `git revert` are for.
+- **Start of session:** fetch, switch to their branch, `git merge origin/master`, so they
+  always build on the team's latest approved code.
+- **The robot always runs what's on GitHub.** The deploy tool refuses to install unless
+  everything is committed and pushed and the branch contains the latest master. Don't work
+  around it; fix the cause (see GIT_WORKFLOW.md).
 
 ## 2. Small, focused changes
 
@@ -67,9 +68,10 @@ unless the programmer asks explicitly and understands the risk.
 ## 5. Mistakes are undone with new commits, never by rewriting history
 
 - To undo a pushed change: `git revert <commit>`, build, push, re-deploy.
-- Forbidden (blocked in `.claude/settings.json`): `git push --force`, `git reset --hard` onto
-  something other than your own unpushed work, `git rebase -i`, `git branch -D`, deleting
-  remote branches, `git clean -fdx`, amending pushed commits.
+- Forbidden (blocked in `.claude/settings.json` and/or by GitHub): pushing to master,
+  approving/merging PRs, `git push --force`, `git reset --hard`, rebasing pushed branches,
+  `git branch -D`, deleting remote branches, `git clean`, amending commits.
+- A bad change already on master is undone by a revert PR (GIT_WORKFLOW.md → Undo).
 - If a pull has conflicts: resolve them only when it's obvious both changes should be kept.
   Otherwise **stop**, show the programmer the two versions, and ask (or ask them to get the
   person who wrote the other change). Never "take mine" blindly; that silently deletes a
@@ -85,7 +87,7 @@ unless the programmer asks explicitly and understands the risk.
 ## 7. When to stop and ask
 
 Stop and ask the programmer (and suggest getting the lead) when:
-- the request needs a protected file, a new branch, a new library, or deleting someone's code;
+- the request needs a protected file, a second branch, a new library, or deleting someone's code;
 - a pull conflicts in a non-obvious way;
 - telemetry contradicts what they observed and you can't explain it;
 - the change would affect competition behaviour right before an event.

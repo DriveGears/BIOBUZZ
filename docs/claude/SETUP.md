@@ -7,7 +7,7 @@ Needed once per laptop. Run `python3 tools/deploy/auto_deploy.py check` first; i
 2. **The repo**, in one place only:
    ```bash
    git clone https://github.com/DriveGears/BIOBUZZ.git ~/StudioProjects/BIOBUZZ
-   cd ~/StudioProjects/BIOBUZZ && git switch merge-master-odometry-fusion   # competition_branch
+   cd ~/StudioProjects/BIOBUZZ        # starts on master; Claude creates their <name>/<topic> branch
    ```
    If they already have a copy somewhere else, don't make a second one: check that copy's
    `git status`/branch and use it, or (if it isn't a git checkout at all) ask before replacing
@@ -15,8 +15,8 @@ Needed once per laptop. Run `python3 tools/deploy/auto_deploy.py check` first; i
 3. **`local.properties`** (git-ignored): `sdk.dir=<path to Android SDK>`
    (macOS default `~/Library/Android/sdk`; Windows `C:\\Users\\<you>\\AppData\\Local\\Android\\Sdk`).
 4. **Git identity**: `git config user.name` / `user.email` set to the teammate (so commits say
-   who wrote them), and GitHub access to push (`gh auth login` or a credential prompt on
-   first push). Ask the lead to add their GitHub account to the repo if pushing is denied.
+   who wrote them), GitHub access (`gh auth login`, needed to push and to open pull requests).
+   Ask the lead to add their GitHub account to the repo if pushing is denied.
 5. **Home Wi-Fi**: ask for their normal Wi-Fi name; write `tools/deploy/deploy.local.json`:
    `{"home_ssid": "<name>"}`.
 6. **Robot Wi-Fi saved**: they join `20261-RC` once from the Wi-Fi menu (password from the

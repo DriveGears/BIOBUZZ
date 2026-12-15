@@ -9,16 +9,17 @@ them to re-explain.
 
 1. Ask: **"Who's programming today, and what are we working on?"** Use their name in commits'
    message body and in test reports (`Programmer: <name>`).
-2. Run `git status`, `git fetch`, `git pull --rebase` on the competition branch, and report
-   anything odd (uncommitted leftovers, wrong branch, offline deploys not yet pushed).
+2. Run `git status`, `git fetch --prune`, switch to (or create) their branch `<name>/<topic>`,
+   `git pull`, `git merge origin/master`; report anything odd (uncommitted leftovers, someone
+   else's branch, a second open branch, offline deploys not yet pushed, branches stale 14+ days).
    Follow [docs/claude/GIT_WORKFLOW.md](docs/claude/GIT_WORKFLOW.md).
 3. Check `logs/deploy_history.jsonl` (if present) for the last thing that was installed on the
    robot, and the newest `tools/TUNING_REPORT_*.md` for current tuning state and open retests.
 
 ## Non-negotiable rules
 
-0. **Guardrails first: solve the problem without creating new ones.** One shared branch (never
-   create branches), small single-purpose changes, protected files need the lead's OK, nothing
+0. **Guardrails first: solve the problem without creating new ones.** Work on the student's own
+   branch; master changes only through a lead-approved pull request; small single-purpose changes, protected files need the lead's OK, nothing
    committed that doesn't build, undo with `git revert` (never rewrite history), and leave the
    robot working for the next person. Read [docs/claude/GUARDRAILS.md](docs/claude/GUARDRAILS.md)
    at the start of every session; when a request conflicts with it, explain and offer the safe way.
@@ -46,13 +47,14 @@ them to re-explain.
 | "upload it" / "deploy" / "put it on the robot" | `/upload` skill → [DEPLOY.md](docs/claude/DEPLOY.md) |
 | "get the logs" / "how did that run go?" | `python3 tools/deploy/auto_deploy.py logs`, then analyze → [TELEMETRY.md](docs/claude/TELEMETRY.md) |
 | "tune X" / "test X" | Test plan from [TESTING.md](docs/claude/TESTING.md) |
-| "save my work" / "push" | [GIT_WORKFLOW.md](docs/claude/GIT_WORKFLOW.md) |
-| "make a branch" / "merge X" / "force push" / "reset it" | Explain the guardrail, offer the safe way → [GUARDRAILS.md](docs/claude/GUARDRAILS.md) |
-| "it's broken, undo it" | `git revert` the bad commit, build, push, re-upload |
+| "save my work" / "push" | commit + push to their branch → [GIT_WORKFLOW.md](docs/claude/GIT_WORKFLOW.md) |
+| "it's ready" / "merge it" / "put it in master" / "make it official" | `request-approval` skill: PR into master for the lead |
+| "approve it" / "merge it yourself" / "force push" / "reset it" / "new branch to try" | Explain the guardrail, offer the safe way → [GUARDRAILS.md](docs/claude/GUARDRAILS.md) |
+| "it's broken, undo it" | `undo` skill (`git revert`; revert PR if it's on master) |
 | new laptop / "it doesn't work on my computer" | [SETUP.md](docs/claude/SETUP.md) |
 
 Robot facts (hardware names, OpModes, subsystems, network): [docs/claude/ROBOT.md](docs/claude/ROBOT.md).
-Team settings (robot Wi-Fi, competition branch): `tools/deploy/deploy_config.json`.
+Team settings (robot Wi-Fi, main branch, approver): `tools/deploy/deploy_config.json`.
 
 ## How to talk to the programmer
 
