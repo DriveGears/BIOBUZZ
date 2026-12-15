@@ -5,11 +5,9 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.hardware.Hardware;
-import org.firstinspires.ftc.teamcode.hardware.OdometryConfig;
 import org.firstinspires.ftc.teamcode.subsystems.FlightRecorder;
 import org.firstinspires.ftc.teamcode.subsystems.shooterSubsystem;
 import org.firstinspires.ftc.teamcode.subsystems.turretSubsystem;
-import org.firstinspires.ftc.teamcode.subsystems.visionSubsystem;
 
 @TeleOp(name = "biobuzz turret testing teleop", group = "Testing")
 public class turretTest extends LinearOpMode {
@@ -19,36 +17,6 @@ public class turretTest extends LinearOpMode {
     private static final double MANUAL_TURRET_POWER = 0.60;
     private static final double INTAKE_POWER = 1.0;
     private static final double TRANSFER_POWER = 1.0;
-    /** Official cluster dimensions are intentionally excluded; these are robot calibrations. */
-    private enum AimCalibration {
-        FINAL_AIM_OFFSET_DEG("AIM_OFFSET_DEG", "deg", 0.10,
-                "Final left/right trim applied to every shot"),
-        LAUNCH_ANGLE_FUDGE_FACTOR("LAUNCH_ANGLE_FUDGE_FACTOR", "x", 0.005,
-                "Raise if corner shots land inside (turned left -> hits right)"),
-        CAMERA_HEIGHT_IN("CAMERA_HEIGHT_IN", "in", 0.10,
-                "Measured Limelight lens height from the floor"),
-        CAMERA_UP_ANGLE_DEG("CAMERA_UP_ANGLE_DEG", "deg", 0.10,
-                "Measured Limelight upward mounting pitch"),
-        DEFAULT_TAG_HEIGHT_IN("DEFAULT_TAG_HEIGHT_IN", "in", 0.10,
-                "Measured AprilTag center height from the floor"),
-        TURRET_PIVOT_FORWARD_IN("TURRET_PIVOT_FORWARD_IN", "in", 0.10,
-                "Turret pivot position forward of the odometry origin"),
-        TURRET_PIVOT_LEFT_IN("TURRET_PIVOT_LEFT_IN", "in", 0.10,
-                "Turret pivot position left of the odometry origin");
-
-        final String label;
-        final String unit;
-        final double step;
-        final String help;
-
-        AimCalibration(String label, String unit, double step, String help) {
-            this.label = label;
-            this.unit = unit;
-            this.step = step;
-            this.help = help;
-        }
-    }
-
     private boolean lastShooterButton = false;
     private boolean lastTurretZeroButton = false;
     private boolean lastFusionToggle = false;
@@ -112,8 +80,7 @@ public class turretTest extends LinearOpMode {
 
         rec.event("OPMODE_START tune=" + turretSubsystem.TUNE_VERSION
                 + " alliance=" + testAlliance);
-        AimCalibration selectedCalibration = AimCalibration.FINAL_AIM_OFFSET_DEG;
-        double[] calibrationStartValues = snapshotCalibrationValues(turret);
+        AimTuner tuner = new AimTuner(turret, rec);
         lastCalibrationDecrease = gamepad1.left_bumper;
         lastCalibrationIncrease = gamepad1.right_bumper;
         lastCalibrationReset = gamepad1.y;
@@ -169,27 +136,16 @@ public class turretTest extends LinearOpMode {
                 boolean calibrationReset = gamepad1.y;
                 boolean calibrationNext = gamepad1.x;
                 boolean calibrationPrevious = gamepad1.dpad_down;
-                AimCalibration[] calibrations = AimCalibration.values();
                 if (calibrationNext && !lastCalibrationNext) {
-                    selectedCalibration = calibrations[
-                            (selectedCalibration.ordinal() + 1) % calibrations.length];
+                    tuner.next();
                 } else if (calibrationPrevious && !lastCalibrationPrevious) {
-                    selectedCalibration = calibrations[
-                            (selectedCalibration.ordinal() + calibrations.length - 1)
-                                    % calibrations.length];
+                    tuner.previous();
                 } else if (calibrationReset && !lastCalibrationReset) {
-                    setCalibrationValue(turret, selectedCalibration,
-                            calibrationStartValues[selectedCalibration.ordinal()]);
-                    rec.event("CALIBRATION_RESET name=" + selectedCalibration.label
-                            + " value=" + getCalibrationValue(turret, selectedCalibration));
+                    tuner.reset();
                 } else if (calibrationDecrease && !lastCalibrationDecrease) {
-                    adjustCalibration(turret, selectedCalibration, -selectedCalibration.step);
-                    rec.event("CALIBRATION_DECREASE name=" + selectedCalibration.label
-                            + " value=" + getCalibrationValue(turret, selectedCalibration));
+                    tuner.decrease();
                 } else if (calibrationIncrease && !lastCalibrationIncrease) {
-                    adjustCalibration(turret, selectedCalibration, selectedCalibration.step);
-                    rec.event("CALIBRATION_INCREASE name=" + selectedCalibration.label
-                            + " value=" + getCalibrationValue(turret, selectedCalibration));
+                    tuner.increase();
                 }
                 lastCalibrationDecrease = calibrationDecrease;
                 lastCalibrationIncrease = calibrationIncrease;
@@ -218,11 +174,7 @@ public class turretTest extends LinearOpMode {
                 rec.put("in_turn", turn);
                 rec.put("in_autoaim", autoAim);
                 rec.put("in_dpad_manual", manualTurret);
-                rec.put("tune_calibration_index", selectedCalibration.ordinal());
-                rec.put("tune_calibration_value",
-                        getCalibrationValue(turret, selectedCalibration));
-                rec.put("tune_calibration_start_value",
-                        calibrationStartValues[selectedCalibration.ordinal()]);
+                tuner.logTo(rec);
                 shooter.logTo(rec);
                 rec.endRow();
 
@@ -240,18 +192,7 @@ public class turretTest extends LinearOpMode {
                                 ? "position=%.3f, pulse=%.0f us" : "OFF (outtake disabled)",
                         turret.getIndicatorPosition(), turret.getIndicatorPulseUs());
                 telemetry.addData("Turret Tune", turretSubsystem.TUNE_VERSION);
-                telemetry.addData("Selected Calibration", "%d/%d %s",
-                        selectedCalibration.ordinal() + 1,
-                        AimCalibration.values().length,
-                        selectedCalibration.label);
-                telemetry.addData("Meaning", selectedCalibration.help);
-                telemetry.addData("Live / Start / Step", "%+.3f / %+.3f / %.3f %s",
-                        getCalibrationValue(turret, selectedCalibration),
-                        calibrationStartValues[selectedCalibration.ordinal()],
-                        selectedCalibration.step, selectedCalibration.unit);
-                telemetry.addData("Save After Test", "copy %s = %+.3f",
-                        selectedCalibration.label,
-                        getCalibrationValue(turret, selectedCalibration));
+                tuner.addTelemetry(telemetry);
                 telemetry.addLine("Official CELL/tag geometry is fixed and is not tuned here.");
                 telemetry.addData("Alliance / CELL", "%s / %s",
                         turret.getAlliance(), turret.getSelectedClusterName());
@@ -304,9 +245,7 @@ public class turretTest extends LinearOpMode {
             rec.exception("turret_biobuzzTestTeleOp loop", t);
             throw t;
         } finally {
-            rec.event("--- CALIBRATION RESULTS (copy into source) ---\n"
-                    + calibrationSummary(turret));
-            restoreCalibrationValues(turret, calibrationStartValues);
+            tuner.restore();
             rec.event("OPMODE_END");
             rec.close();
             robot.lf.setPower(0);
@@ -339,86 +278,5 @@ public class turretTest extends LinearOpMode {
 
     private double applyDeadband(double value) {
         return Math.abs(value) < 0.05 ? 0 : value;
-    }
-
-    private static double[] snapshotCalibrationValues(turretSubsystem turret) {
-        AimCalibration[] calibrations = AimCalibration.values();
-        double[] values = new double[calibrations.length];
-        for (AimCalibration calibration : calibrations) {
-            values[calibration.ordinal()] = getCalibrationValue(turret, calibration);
-        }
-        return values;
-    }
-
-    private static void restoreCalibrationValues(
-            turretSubsystem turret, double[] values) {
-        for (AimCalibration calibration : AimCalibration.values()) {
-            setCalibrationValue(turret, calibration, values[calibration.ordinal()]);
-        }
-    }
-
-    private static String calibrationSummary(turretSubsystem turret) {
-        StringBuilder summary = new StringBuilder();
-        for (AimCalibration calibration : AimCalibration.values()) {
-            summary.append(calibration.label).append('=')
-                    .append(String.format(java.util.Locale.US, "%.4f",
-                            getCalibrationValue(turret, calibration)))
-                    .append(' ').append(calibration.unit).append('\n');
-        }
-        return summary.toString();
-    }
-
-    private static void adjustCalibration(
-            turretSubsystem turret, AimCalibration calibration, double delta) {
-        setCalibrationValue(turret, calibration,
-                getCalibrationValue(turret, calibration) + delta);
-    }
-
-    private static double getCalibrationValue(
-            turretSubsystem turret, AimCalibration calibration) {
-        switch (calibration) {
-            case FINAL_AIM_OFFSET_DEG: return turret.getTotalAimOffsetDeg();
-            case LAUNCH_ANGLE_FUDGE_FACTOR: return turretSubsystem.LAUNCH_ANGLE_FUDGE_FACTOR;
-            case CAMERA_HEIGHT_IN: return visionSubsystem.CAMERA_HEIGHT_IN;
-            case CAMERA_UP_ANGLE_DEG: return visionSubsystem.CAMERA_UP_ANGLE_DEG;
-            case DEFAULT_TAG_HEIGHT_IN: return visionSubsystem.DEFAULT_TAG_HEIGHT_IN;
-            case TURRET_PIVOT_FORWARD_IN: return OdometryConfig.TURRET_PIVOT_FORWARD_IN;
-            case TURRET_PIVOT_LEFT_IN: return OdometryConfig.TURRET_PIVOT_LEFT_IN;
-            default: throw new IllegalArgumentException("Unknown calibration " + calibration);
-        }
-    }
-
-    private static void setCalibrationValue(
-            turretSubsystem turret, AimCalibration calibration, double value) {
-        switch (calibration) {
-            case FINAL_AIM_OFFSET_DEG:
-                turret.setRuntimeAimTrimDeg(clamp(value - turretSubsystem.AIM_OFFSET_DEG, -15, 15));
-                break;
-            case LAUNCH_ANGLE_FUDGE_FACTOR:
-                turretSubsystem.LAUNCH_ANGLE_FUDGE_FACTOR = clamp(value, -0.50, 0.50);
-                break;
-            case CAMERA_HEIGHT_IN:
-                visionSubsystem.CAMERA_HEIGHT_IN = clamp(value, 1, 40);
-                break;
-            case CAMERA_UP_ANGLE_DEG:
-                visionSubsystem.CAMERA_UP_ANGLE_DEG = clamp(value, -20, 80);
-                break;
-            case DEFAULT_TAG_HEIGHT_IN:
-                visionSubsystem.DEFAULT_TAG_HEIGHT_IN = clamp(value, 1, 100);
-                break;
-            case TURRET_PIVOT_FORWARD_IN:
-                OdometryConfig.TURRET_PIVOT_FORWARD_IN = clamp(value, -24, 24);
-                break;
-            case TURRET_PIVOT_LEFT_IN:
-                OdometryConfig.TURRET_PIVOT_LEFT_IN = clamp(value, -24, 24);
-                break;
-            default:
-                throw new IllegalArgumentException("Unknown calibration " + calibration);
-        }
-        turret.refreshAimCalibration();
-    }
-
-    private static double clamp(double value, double min, double max) {
-        return Math.max(min, Math.min(max, value));
     }
 }
