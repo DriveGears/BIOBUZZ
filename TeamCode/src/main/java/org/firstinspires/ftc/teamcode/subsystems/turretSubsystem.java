@@ -39,8 +39,6 @@ public class turretSubsystem {
 
     // ========================= CALIBRATION =========================
 
-    /** Mirrored left/right aim scale about robot-forward; 1.0 = none. Tapers to 0 at the rear. */
-    public static double AIM_ANGLE_SCALE = 1.01;
     /** Constant trim, deg; positive moves the aim toward increasing turret ticks. */
     public static double AIM_OFFSET_DEG = 0.0;
 
@@ -407,11 +405,9 @@ public class turretSubsystem {
         aimReady = false;
     }
 
-    /** Equal-and-opposite left/right scale, folded back to zero behind +/-90 deg. */
+    /** Launch-angle compensation (LaunchAngleCompensator) plus the constant trim. */
     private double calibratedAimBearingDeg(double rawBearingDeg) {
-        double wrapped = wrapDeg(rawBearingDeg);
-        double mirrored = Math.copySign(Math.min(Math.abs(wrapped), 180.0 - Math.abs(wrapped)), wrapped);
-        return rawBearingDeg + (AIM_ANGLE_SCALE - 1.0) * mirrored + getTotalAimOffsetDeg();
+        return LaunchAngleCompensator.compensate(rawBearingDeg) + getTotalAimOffsetDeg();
     }
 
     // ========================= ODOMETRY =========================
@@ -884,7 +880,7 @@ public class turretSubsystem {
         m.put("turret.TICKS_PER_DEGREE", String.valueOf(TICKS_PER_DEGREE));
         m.put("turret.MIN_TURRET_TICKS", String.valueOf(MIN_TURRET_TICKS));
         m.put("turret.MAX_TURRET_TICKS", String.valueOf(MAX_TURRET_TICKS));
-        m.put("turret.AIM_ANGLE_SCALE", String.valueOf(AIM_ANGLE_SCALE));
+        m.put("turret.LAUNCH_ANGLE_FUDGE_FACTOR", String.valueOf(LaunchAngleCompensator.FUDGE_FACTOR));
         m.put("turret.AIM_OFFSET_DEG", String.valueOf(AIM_OFFSET_DEG));
         m.put("turret.POSITION_KP", String.valueOf(POSITION_KP));
         m.put("turret.VELOCITY_KD", String.valueOf(VELOCITY_KD));
