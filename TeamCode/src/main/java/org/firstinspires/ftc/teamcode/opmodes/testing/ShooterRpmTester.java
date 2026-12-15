@@ -18,7 +18,6 @@ public class ShooterRpmTester extends LinearOpMode {
 
     public static double SHOOTER_KP = shooterSubsystem.DEFAULT_KP;
     public static double SHOOTER_KI = shooterSubsystem.DEFAULT_KI;
-    public static double SHOOTER_KD = shooterSubsystem.DEFAULT_KD;
     public static double SHOOTER_KF = shooterSubsystem.DEFAULT_KF;
 
     private static final double INTAKE_POWER = 1.0;
@@ -35,7 +34,7 @@ public class ShooterRpmTester extends LinearOpMode {
         Hardware robot = Hardware.getInstance(hardwareMap);
         robot.enableManualBulkReads();
         shooterSubsystem shooter = new shooterSubsystem(robot);
-        shooter.setPidfGains(SHOOTER_KP, SHOOTER_KI, SHOOTER_KD, SHOOTER_KF);
+        shooter.setPidfGains(SHOOTER_KP, SHOOTER_KI, SHOOTER_KF);
         turretSubsystem turret = new turretSubsystem(robot);
         FtcDashboard dashboard = FtcDashboard.getInstance();
         FlightRecorder recorder = FlightRecorder.start("shooter_rpm_test");
@@ -131,11 +130,10 @@ public class ShooterRpmTester extends LinearOpMode {
                 }
                 lastDpadDown = currentDpadDown;
 
-                if (validGain(SHOOTER_KP) && validGain(SHOOTER_KI)
-                        && validGain(SHOOTER_KD) && validGain(SHOOTER_KF)
+                if (validGain(SHOOTER_KP) && validGain(SHOOTER_KI) && validGain(SHOOTER_KF)
                         && (shooter.getKp() != SHOOTER_KP || shooter.getKi() != SHOOTER_KI
-                        || shooter.getKd() != SHOOTER_KD || shooter.getKf() != SHOOTER_KF)) {
-                    shooter.setPidfGains(SHOOTER_KP, SHOOTER_KI, SHOOTER_KD, SHOOTER_KF);
+                        || shooter.getKf() != SHOOTER_KF)) {
+                    shooter.setPidfGains(SHOOTER_KP, SHOOTER_KI, SHOOTER_KF);
                     config.putAll(shooter.configSnapshot());
                     recorder.writeConfig(config);
                     recorder.event("SHOOTER_PIDF " + shooter.configSnapshot());
@@ -187,8 +185,8 @@ public class ShooterRpmTester extends LinearOpMode {
                 telemetry.addData("Shooter Status", shooterOn ? (shooter.isAtSpeed() ? "READY" : "SPINNING UP") : "OFF");
                 telemetry.addData("Shooter Target RPM", "%.0f", targetRpm);
                 telemetry.addData("Shooter Actual RPM", "%.0f", shooter.getActualRpm());
-                telemetry.addData("Shooter PIDF", "P=%.6f I=%.6f D=%.6f F=%.6f",
-                        shooter.getKp(), shooter.getKi(), shooter.getKd(), shooter.getKf());
+                telemetry.addData("Shooter PIF", "P=%.6f I=%.6f F=%.6f",
+                        shooter.getKp(), shooter.getKi(), shooter.getKf());
                 telemetry.addData("Selected Alliance", turret.getAlliance());
                 telemetry.addData("Limelight Pipeline", turret.getVisionPipelineStatus());
                 telemetry.addData("Visible Tags", "%s", turret.getVisibleTagIds());
@@ -197,13 +195,7 @@ public class ShooterRpmTester extends LinearOpMode {
                         turret.getRawDistanceIn()));
                 telemetry.addData("Tracked Distance", formatDistance(
                         turret.hasDistance() ? turret.getDistanceIn() : Double.NaN));
-                telemetry.addData("Fused Distance", turret.hasFusedDistance()
-                        ? formatDistance(turret.getFusedDistanceIn())
-                        : "N/A (vision distance is still usable)");
                 telemetry.addData("Distance Status", distanceStatus(turret));
-                telemetry.addData("Range Protection", "shotFreeze=%s disagreement=%+.1f in",
-                        turret.isDistanceFrozenAfterShot(),
-                        turret.getRangeDisagreementIn());
                 telemetry.addLine();
                 telemetry.addData("Transfer Status", transferFeeding ? "FEEDING" : "OFF");
                 telemetry.addData("Transfer Target RPM", "%.0f", targetTransferRpm);
@@ -222,7 +214,6 @@ public class ShooterRpmTester extends LinearOpMode {
                     packet.put("shooter.power", shooter.getAppliedPower());
                     packet.put("shooter.p_term", shooter.getPTerm());
                     packet.put("shooter.i_term", shooter.getITerm());
-                    packet.put("shooter.d_term", shooter.getDTerm());
                     packet.put("shooter.f_term", shooter.getFTerm());
                     packet.put("shooter.recovery_boost", shooter.getRecoveryBoostPower());
                     packet.put("shooter.ready", shooter.isAtSpeed() ? 1.0 : 0.0);
@@ -237,12 +228,6 @@ public class ShooterRpmTester extends LinearOpMode {
                     putIfFinite(packet, "distance.raw_vision_in", turret.getRawDistanceIn());
                     putIfFinite(packet, "distance.tracked_in",
                             turret.hasDistance() ? turret.getDistanceIn() : Double.NaN);
-                    putIfFinite(packet, "distance.fused_in",
-                            turret.hasFusedDistance() ? turret.getFusedDistanceIn() : Double.NaN);
-                    putIfFinite(packet, "distance.vision_minus_fused_in",
-                            turret.getRangeDisagreementIn());
-                    packet.put("distance.shot_freeze",
-                            turret.isDistanceFrozenAfterShot() ? 1.0 : 0.0);
                     packet.put("vision.target_visible", turret.hasTarget() ? 1.0 : 0.0);
                     packet.put("vision.tx_deg", turret.getFilteredTxDeg());
                     packet.put("vision.selected_tag_id", turret.getSelectedTagId());
@@ -283,9 +268,6 @@ public class ShooterRpmTester extends LinearOpMode {
 
     private String distanceStatus(turretSubsystem turret) {
         if (turret.hasDistance() && Double.isFinite(turret.getShooterDistanceIn())) {
-            if (turret.isDistanceFrozenAfterShot()) {
-                return "SHOT HOLD: LAST TARGET-TAG RANGE";
-            }
             return turret.hasTarget()
                     ? "SELECTED TARGET CELL TAG RANGE"
                     : "HELD LAST TARGET-TAG RANGE (NO HELPER/ODO RPM UPDATE)";

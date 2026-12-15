@@ -377,11 +377,9 @@ public abstract class biobuzzTeleop extends LinearOpMode {
         packet.put("shooter.power", shooter.getAppliedPower());
         packet.put("shooter.p_term", shooter.getPTerm());
         packet.put("shooter.i_term", shooter.getITerm());
-        packet.put("shooter.d_term", shooter.getDTerm());
         packet.put("shooter.f_term", shooter.getFTerm());
         packet.put("shooter.recovery_boost", shooter.getRecoveryBoostPower());
         packet.put("shooter.ready", shooter.isAtSpeed() ? 1.0 : 0.0);
-        putIfFinite(packet, "shooter.distance_bucket_in", shooter.getDistanceBucketIn());
         putIfFinite(packet, "shooter.current_a", outtakeCurrentAmps);
 
         packet.put("transfer.command", transferCommand);

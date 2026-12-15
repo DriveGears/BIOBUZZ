@@ -4,110 +4,79 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 
 import org.firstinspires.ftc.teamcode.hardware.Hardware;
 
-/** Controls flywheel RPM using software PIDF in RUN_WITHOUT_ENCODER mode. */
+/**
+ * Flywheel RPM control: battery-compensated feedforward + P + a small I near the target,
+ * in software (RUN_WITHOUT_ENCODER).
+ *
+ * Simplified in clean-v34 from 75accbe: removed the 15000 RPM/s slew limit (never
+ * limited anything), kD (was 0), distance bucketing (small RPM changes no longer reset
+ * readiness instead), and the transfer-power coupling of the recovery boost.
+ */
 public class shooterSubsystem {
 
-    // ========================= VALUES TO CALIBRATE =========================
+    /** Shown in logs so a run can be matched to its code. */
+    public static final String TUNE_VERSION = "clean-v34-simplified-pidf";
 
-    /** Encoder ticks per motor revolution. Common bare goBILDA/REV encoder value is 28. */
-    public static final double MOTOR_TICKS_PER_REVOLUTION = 28.0;
+    private static final double TICKS_PER_REV = 28.0;
 
-    /** Motor revolutions per OUTTAKE revolution. Use 1.0 for a direct drive. */
-    public static final double MOTOR_REVS_PER_OUTTAKE_REV = 1.0;
+    /** Fallback when there is no valid range. */
+    public static final double COMPETITION_RPM = 2975;
+    /** Distance to opening (in) -> RPM, linearly interpolated, held at the ends. */
+    public static final double[] SHOT_DISTANCE_IN = {40, 60, 80};
+    public static final double[] SHOT_RPM = {2975, 2975, 3000}; // 2925, 2950, 2975 was the original; Kayla Zhao
 
-    /** Normal field baseline used as a reference for the calibrated table below. */
-    public static final double COMPETITION_RPM = 2975;//2900
-
-    /**
-     * Exponential-like calibration: RPM rises gently through normal shooting
-     * positions, then the slope increases toward the far corners. Linear interpolation
-     * between these points approximates the curve without adding another tuning model.
-     */
-    public static final double[] SHOT_DISTANCE_IN = {
-            40, 60, 80
-    };
-    public static final double[]
-            SHOT_RPM = {
-            2975, 2975, 3000 // 2925, 2950, 2975 was the original ; Kayla Zhao
-    };
-
-    // Competition PIDF defaults (RUN_WITHOUT_ENCODER motor mode).
     public static final double DEFAULT_KP = 0.0018;
     /** Small trim only; a larger integral caused a +100 RPM rebound after each shot. */
     public static final double DEFAULT_KI = 0.00010;
-    public static final double DEFAULT_KD = 0.0; // 0.0001
     public static final double DEFAULT_KF = 0.000405;
     public static final double FEEDFORWARD_REFERENCE_VOLTS = 12.0;
-    public static final double BATTERY_SAMPLE_SECONDS = 0.25;
-    public static final double VELOCITY_FILTER_ALPHA = 0.65;
-    public static final double VELOCITY_FILTER_PERIOD_SECONDS = 0.020;
+    private static final double BATTERY_SAMPLE_SECONDS = 0.25;
+    /** Velocity filter strength per 20 ms, so it behaves the same at any loop rate. */
+    private static final double VELOCITY_FILTER_ALPHA = 0.65;
+    private static final double VELOCITY_FILTER_PERIOD_SECONDS = 0.020;
+    /** The encoder occasionally reports impossible upward jumps; hold the last good value. */
     public static final boolean SPIKE_REJECTION_ENABLED = true;
-    public static final double MAX_PLAUSIBLE_RISE_RPM_PER_SECOND = 15000.0;
-    public static final double SPIKE_QUANTUM_ALLOWANCE_RPM = 43.0;
-    public static final int MAX_CONSECUTIVE_SPIKE_REJECTIONS = 3;
-    /** Integral only corrects small steady errors; it must not build during spin-up. */
-    public static final double INTEGRAL_ZONE_RPM = 60.0;
+    private static final double MAX_PLAUSIBLE_RISE_RPM_PER_SECOND = 15000.0;
+    private static final double SPIKE_QUANTUM_ALLOWANCE_RPM = 43.0;
+    private static final int MAX_CONSECUTIVE_SPIKE_REJECTIONS = 3;
+    /** Integral only trims small steady errors; it must not build during spin-up. */
+    private static final double INTEGRAL_ZONE_RPM = 60.0;
     private static final double MAX_INTEGRAL_SUM = 150.0;
-
+    /** Extra power after a shot drops RPM, on raw velocity, until nearly recovered. */
     public static final double FEED_RECOVERY_POWER_BOOST = 0.15;
-    public static final double FEED_RECOVERY_FULL_ERROR_RPM = 250.0;
-    /** Avoid entering fast recovery for ordinary encoder quantization near the setpoint. */
-    public static final double FEED_RECOVERY_MIN_ERROR_RPM = 75.0;
-    /** Hysteresis prevents fast recovery from switching off until the wheel is nearly back. */
-    public static final double FEED_RECOVERY_EXIT_ERROR_RPM = 30.0;
+    private static final double FEED_RECOVERY_FULL_ERROR_RPM = 250.0;
+    private static final double FEED_RECOVERY_MIN_ERROR_RPM = 75.0;
+    private static final double FEED_RECOVERY_EXIT_ERROR_RPM = 30.0;
 
-    /** Maximum allowed request and how quickly the commanded RPM may change. */
     public static final double MAX_RPM = 3700.0;
-    public static final double SPIN_UP_RPM_PER_SECOND = 15000.0;
-    public static final double SPIN_DOWN_RPM_PER_SECOND = 10000.0;
-
     public static final double READY_TOLERANCE_RPM = 32.0;
     public static final double READY_RAW_TOLERANCE_RPM = 50.0;
     public static final double READY_STABLE_SECONDS = 0.16;
 
-    /** Prevents tiny distance changes from constantly changing the requested RPM. */
-    public static final double DISTANCE_BUCKET_IN = 2.0;
-    public static final double DISTANCE_HYSTERESIS_IN = 1.5;
-
-    // ========================= STATE =========================
-
     private final Hardware robot;
     private boolean enabled;
     private double targetRpm = COMPETITION_RPM;
-    private double commandedRpm;
-    private double distanceBucketIn = Double.NaN;
+    private double kP = DEFAULT_KP, kI = DEFAULT_KI, kF = DEFAULT_KF;
+
+    private double filteredTps;
+    private boolean filterInitialized;
+    private double lastAcceptedTps;
+    private boolean lastAcceptedValid;
+    private int consecutiveSpikeRejections, totalSpikeRejections;
+    private boolean spikeRejectedThisLoop;
+    private boolean fastRecoveryActive;
+    private double integralSum, lastErrorTps;
+    private double pTerm, iTerm, fTerm, recoveryBoostPower, appliedPower;
+    private double batteryVolts = Double.NaN;
+    private double voltageScale = 1.0;
+    private double batterySampleSeconds = BATTERY_SAMPLE_SECONDS;
     private double readySeconds;
     private boolean atSpeed;
 
-    private double integralSum = 0.0;
-    private double lastError = 0.0;
-    private double filteredActualTps;
-    private boolean velocityFilterInitialized;
-    private double lastAcceptedTps;
-    private boolean lastAcceptedValid;
-    private int consecutiveSpikeRejections;
-    private boolean spikeRejectedThisLoop;
-    private int totalSpikeRejections;
-    private boolean fastRecoveryActive;
-    private double kP = DEFAULT_KP;
-    private double kI = DEFAULT_KI;
-    private double kD = DEFAULT_KD;
-    private double kF = DEFAULT_KF;
-
-    private double pTerm;
-    private double iTerm;
-    private double dTerm;
-    private double fTerm;
-    private double recoveryBoostPower;
-    private double appliedPower;
-    private double batteryVolts = Double.NaN;
-    private double batterySampleSeconds = BATTERY_SAMPLE_SECONDS;
-    private double voltageScale = 1.0;
     public shooterSubsystem(Hardware robot) {
         if (SHOT_DISTANCE_IN.length != SHOT_RPM.length || SHOT_DISTANCE_IN.length == 0) {
             throw new IllegalStateException("SHOT_DISTANCE_IN and SHOT_RPM must have equal lengths");
         }
-
         this.robot = robot;
         robot.outtake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         stopFlywheel();
@@ -116,59 +85,36 @@ public class shooterSubsystem {
     public void setShooterEnabled(boolean enabled) {
         if (this.enabled == enabled) return;
         this.enabled = enabled;
-
-        if (!enabled) {
-            commandedRpm = 0;
-            readySeconds = 0;
-            atSpeed = false;
-            stopFlywheel();
-        }
+        if (!enabled) stopFlywheel();
     }
 
-    public boolean isEnabled() {
-        return enabled;
-    }
+    public boolean isEnabled() { return enabled; }
 
-    /** Uses the calibration table to select an RPM for a measured/predicted distance. */
     public void setTargetForDistance(double distanceIn) {
-        if (!Double.isFinite(distanceIn) || distanceIn <= 0) {
-            distanceBucketIn = Double.NaN;
-            setTargetRpm(COMPETITION_RPM);
-            return;
-        }
-
-        if (!Double.isFinite(distanceBucketIn)
-                || Math.abs(distanceIn - distanceBucketIn) > DISTANCE_HYSTERESIS_IN) {
-            distanceBucketIn = Math.round(distanceIn / DISTANCE_BUCKET_IN)
-                    * DISTANCE_BUCKET_IN;
-        }
-        setTargetRpm(rpmForDistance(distanceBucketIn));
+        setTargetRpm(Double.isFinite(distanceIn) && distanceIn > 0
+                ? rpmForDistance(distanceIn) : COMPETITION_RPM);
     }
 
-    /** Useful for test tuning without the camera. */
     public void setTargetRpm(double rpm) {
-        double requestedRpm = Double.isFinite(rpm) ? clamp(rpm, 0, MAX_RPM) : 0;
-        if (Math.abs(requestedRpm - targetRpm) > 0.001) {
+        double requested = Double.isFinite(rpm) ? clamp(rpm, 0, MAX_RPM) : 0;
+        // Range noise moves the table output a few RPM every frame; only a real
+        // change in request should restart the ready timer and the integral.
+        if (Math.abs(requested - targetRpm) > READY_TOLERANCE_RPM) {
             readySeconds = 0;
             atSpeed = false;
             integralSum = 0;
         }
-        targetRpm = requestedRpm;
+        targetRpm = requested;
     }
 
-    /** Linear interpolation between measured points in SHOT_DISTANCE_IN/SHOT_RPM. */
     public double rpmForDistance(double distanceIn) {
         int last = SHOT_DISTANCE_IN.length - 1;
         if (distanceIn <= SHOT_DISTANCE_IN[0]) return SHOT_RPM[0];
         if (distanceIn >= SHOT_DISTANCE_IN[last]) return SHOT_RPM[last];
-
         for (int i = 0; i < last; i++) {
-            double nearDistance = SHOT_DISTANCE_IN[i];
-            double farDistance = SHOT_DISTANCE_IN[i + 1];
-            if (distanceIn >= nearDistance && distanceIn <= farDistance) {
-                double fraction = (distanceIn - nearDistance)
-                        / (farDistance - nearDistance);
-                return SHOT_RPM[i] + fraction * (SHOT_RPM[i + 1] - SHOT_RPM[i]);
+            if (distanceIn <= SHOT_DISTANCE_IN[i + 1]) {
+                double f = (distanceIn - SHOT_DISTANCE_IN[i]) / (SHOT_DISTANCE_IN[i + 1] - SHOT_DISTANCE_IN[i]);
+                return SHOT_RPM[i] + f * (SHOT_RPM[i + 1] - SHOT_RPM[i]);
             }
         }
         return SHOT_RPM[last];
@@ -176,299 +122,167 @@ public class shooterSubsystem {
 
     /** Call once per OpMode loop. */
     public void update(double dtSeconds) {
-        if (!enabled) {
-            return;
-        }
-
+        if (!enabled) return;
         if (targetRpm <= 0) {
-            commandedRpm = 0;
             stopFlywheel();
             return;
         }
-
         double dt = clamp(dtSeconds, 0.001, 0.100);
         batterySampleSeconds += dt;
         if (batterySampleSeconds >= BATTERY_SAMPLE_SECONDS) {
             batterySampleSeconds = 0;
-            double measuredVolts = robot.readBatteryVolts();
-            if (Double.isFinite(measuredVolts) && measuredVolts >= 9.0 && measuredVolts <= 15.0) {
-                batteryVolts = measuredVolts;
-            }
+            double volts = robot.readBatteryVolts();
+            if (Double.isFinite(volts) && volts >= 9.0 && volts <= 15.0) batteryVolts = volts;
         }
-        voltageScale = Double.isFinite(batteryVolts)
-                ? FEEDFORWARD_REFERENCE_VOLTS / batteryVolts : 1.0;
-        double slewRate = targetRpm >= commandedRpm
-                ? SPIN_UP_RPM_PER_SECOND : SPIN_DOWN_RPM_PER_SECOND;
-        double maxChange = slewRate * dt;
-        commandedRpm += clamp(targetRpm - commandedRpm, -maxChange, maxChange);
+        voltageScale = Double.isFinite(batteryVolts) ? FEEDFORWARD_REFERENCE_VOLTS / batteryVolts : 1.0;
 
-        double targetTPS = rpmToTicksPerSecond(commandedRpm);
-        double actualTPS = robot.outtake.getVelocity();
-        if (SPIKE_REJECTION_ENABLED && lastAcceptedValid
-                && ticksPerSecondToRpm(actualTPS - lastAcceptedTps)
-                > MAX_PLAUSIBLE_RISE_RPM_PER_SECOND * dt + SPIKE_QUANTUM_ALLOWANCE_RPM
-                && consecutiveSpikeRejections < MAX_CONSECUTIVE_SPIKE_REJECTIONS) {
-            actualTPS = lastAcceptedTps;
+        double targetTps = rpmToTps(targetRpm);
+        double rawTps = robot.outtake.getVelocity();
+        spikeRejectedThisLoop = SPIKE_REJECTION_ENABLED && lastAcceptedValid
+                && tpsToRpm(rawTps - lastAcceptedTps) > MAX_PLAUSIBLE_RISE_RPM_PER_SECOND * dt + SPIKE_QUANTUM_ALLOWANCE_RPM
+                && consecutiveSpikeRejections < MAX_CONSECUTIVE_SPIKE_REJECTIONS;
+        if (spikeRejectedThisLoop) {
+            rawTps = lastAcceptedTps;
             consecutiveSpikeRejections++;
             totalSpikeRejections++;
-            spikeRejectedThisLoop = true;
         } else {
-            lastAcceptedTps = actualTPS;
+            lastAcceptedTps = rawTps;
             lastAcceptedValid = true;
             consecutiveSpikeRejections = 0;
-            spikeRejectedThisLoop = false;
         }
-        double rawErrorRpm = ticksPerSecondToRpm(targetTPS - actualTPS);
-        boolean transferFeeding = robot.transfer.getPower() > 0.05;
-        boolean commandAtRequestedSpeed = Math.abs(commandedRpm - targetRpm)
-                <= FEED_RECOVERY_MIN_ERROR_RPM;
-        boolean wasFastRecoveryActive = fastRecoveryActive;
 
-        // A shot is a fast downward velocity step. Use the raw encoder velocity
-        // immediately for that event, then keep doing so after the transfer stops
-        // until RPM is nearly restored. Normal holding remains filtered.
-        if (!fastRecoveryActive
-                && transferFeeding
-                && commandAtRequestedSpeed
-                && rawErrorRpm >= FEED_RECOVERY_MIN_ERROR_RPM) {
+        // A shot is a sudden RPM drop: react on raw velocity until nearly recovered.
+        double rawErrorRpm = tpsToRpm(targetTps - rawTps);
+        boolean wasRecovering = fastRecoveryActive;
+        if (!fastRecoveryActive && rawErrorRpm >= FEED_RECOVERY_MIN_ERROR_RPM) {
             fastRecoveryActive = true;
-        } else if (fastRecoveryActive
-                && rawErrorRpm <= FEED_RECOVERY_EXIT_ERROR_RPM) {
+        } else if (fastRecoveryActive && rawErrorRpm <= FEED_RECOVERY_EXIT_ERROR_RPM) {
             fastRecoveryActive = false;
         }
-
-        if (!velocityFilterInitialized || fastRecoveryActive || wasFastRecoveryActive) {
-            filteredActualTps = actualTPS;
-            velocityFilterInitialized = true;
+        if (!filterInitialized || fastRecoveryActive || wasRecovering) {
+            filteredTps = rawTps;
+            filterInitialized = true;
         } else {
-            double filterAlpha = 1.0 - Math.pow(1.0 - VELOCITY_FILTER_ALPHA,
-                    dt / VELOCITY_FILTER_PERIOD_SECONDS);
-            filteredActualTps += filterAlpha * (actualTPS - filteredActualTps);
-        }
-        double errorTPS = targetTPS - filteredActualTps;
-        double errorRpm = ticksPerSecondToRpm(errorTPS);
-
-        // Do not carry positive recovery torque past the setpoint. Flywheel inertia
-        // already continues accelerating briefly after the error changes sign.
-        if (errorTPS * lastError < 0.0) {
-            integralSum = 0.0;
+            double alpha = 1.0 - Math.pow(1.0 - VELOCITY_FILTER_ALPHA, dt / VELOCITY_FILTER_PERIOD_SECONDS);
+            filteredTps += alpha * (rawTps - filteredTps);
         }
 
-        pTerm = kP * errorTPS;
-        double derivative = (errorTPS - lastError) / dt;
-        dTerm = kD * derivative;
-        fTerm = kF * targetTPS * voltageScale;
-
-        // Reset stored torque outside the narrow steady-state zone. Inside the
-        // zone, accept integration only when it does not push farther into a
-        // saturated output. This removes the slow +RPM settle after spin-up.
-        if (fastRecoveryActive || Math.abs(errorRpm) > INTEGRAL_ZONE_RPM) {
-            integralSum = 0.0;
+        double errorTps = targetTps - filteredTps;
+        // Integrate only near the target, and drop it when the error changes sign so
+        // stored torque doesn't carry the flywheel past the setpoint.
+        if (fastRecoveryActive || Math.abs(tpsToRpm(errorTps)) > INTEGRAL_ZONE_RPM
+                || errorTps * lastErrorTps < 0) {
+            integralSum = 0;
         } else {
-            double candidateIntegralSum = clamp(
-                    integralSum + errorTPS * dt,
-                    -MAX_INTEGRAL_SUM, MAX_INTEGRAL_SUM);
-            double candidateITerm = kI * candidateIntegralSum;
-            double candidatePower = pTerm + candidateITerm + dTerm + fTerm;
-            boolean pushesHighSaturation = candidatePower > 1.0 && errorTPS > 0;
-            boolean pushesLowSaturation = candidatePower < 0.0 && errorTPS < 0;
-            if (!pushesHighSaturation && !pushesLowSaturation) {
-                integralSum = candidateIntegralSum;
-            }
+            integralSum = clamp(integralSum + errorTps * dt, -MAX_INTEGRAL_SUM, MAX_INTEGRAL_SUM);
         }
+        lastErrorTps = errorTps;
+
+        pTerm = kP * errorTps;
         iTerm = kI * integralSum;
-
-        double recoveryFraction = clamp(
+        fTerm = kF * targetTps * voltageScale;
+        recoveryBoostPower = fastRecoveryActive ? FEED_RECOVERY_POWER_BOOST * clamp(
                 (rawErrorRpm - FEED_RECOVERY_EXIT_ERROR_RPM)
-                        / (FEED_RECOVERY_FULL_ERROR_RPM - FEED_RECOVERY_EXIT_ERROR_RPM),
-                0.0, 1.0);
-        recoveryBoostPower = fastRecoveryActive
-                ? FEED_RECOVERY_POWER_BOOST * recoveryFraction : 0.0;
-        double motorPower = pTerm + iTerm + dTerm + fTerm + recoveryBoostPower;
-        // A flywheel only needs forward power. Negative PID output would actively brake it.
-        appliedPower = clamp(motorPower, 0.0, 1.0);
+                        / (FEED_RECOVERY_FULL_ERROR_RPM - FEED_RECOVERY_EXIT_ERROR_RPM), 0, 1) : 0;
+        // Never command reverse: negative power would brake the flywheel.
+        appliedPower = clamp(pTerm + iTerm + fTerm + recoveryBoostPower, 0.0, 1.0);
         robot.outtake.setPower(appliedPower);
-        lastError = errorTPS;
 
-        double actualRpm = ticksPerSecondToRpm(filteredActualTps);
-        if (Math.abs(commandedRpm - targetRpm) <= 0.001
-                && Math.abs(actualRpm - targetRpm) <= READY_TOLERANCE_RPM
-                && Math.abs(ticksPerSecondToRpm(actualTPS) - targetRpm)
-                <= READY_RAW_TOLERANCE_RPM) {
-            readySeconds += dt;
-        } else {
-            readySeconds = 0;
-        }
+        boolean onTarget = Math.abs(tpsToRpm(filteredTps) - targetRpm) <= READY_TOLERANCE_RPM
+                && Math.abs(tpsToRpm(rawTps) - targetRpm) <= READY_RAW_TOLERANCE_RPM;
+        readySeconds = onTarget ? readySeconds + dt : 0;
         atSpeed = readySeconds >= READY_STABLE_SECONDS;
     }
 
-    public boolean isAtSpeed() {
-        return atSpeed;
-    }
+    public boolean isAtSpeed() { return atSpeed; }
+    public double getTargetRpm() { return targetRpm; }
+    /** No slew limit any more: the commanded RPM is the target while enabled. */
+    public double getCommandedRpm() { return enabled ? targetRpm : 0; }
+    public double getActualRpm() { return tpsToRpm(robot.outtake.getVelocity()); }
+    public double getAppliedPower() { return appliedPower; }
+    public double getPTerm() { return pTerm; }
+    public double getITerm() { return iTerm; }
+    public double getFTerm() { return fTerm; }
+    public double getRecoveryBoostPower() { return recoveryBoostPower; }
+    public double getKp() { return kP; }
+    public double getKi() { return kI; }
+    public double getKf() { return kF; }
 
-    public double getTargetRpm() {
-        return targetRpm;
-    }
-
-    public double getCommandedRpm() {
-        return commandedRpm;
-    }
-
-    public double getActualRpm() {
-        return ticksPerSecondToRpm(robot.outtake.getVelocity());
-    }
-
-    public double getDistanceBucketIn() {
-        return distanceBucketIn;
-    }
-
-    /** Changes this instance's gains immediately; intended for the temporary tuning OpMode. */
-    public void setPidfGains(double kP, double kI, double kD, double kF) {
-        this.kP = nonNegativeFinite(kP);
-        this.kI = nonNegativeFinite(kI);
-        this.kD = nonNegativeFinite(kD);
-        this.kF = nonNegativeFinite(kF);
-        resetPID();
-    }
-
-    public void resetPidfGains() {
-        setPidfGains(DEFAULT_KP, DEFAULT_KI, DEFAULT_KD, DEFAULT_KF);
-    }
-
-    public double getKp() {
-        return kP;
-    }
-
-    public double getKi() {
-        return kI;
-    }
-
-    public double getKd() {
-        return kD;
-    }
-
-    public double getKf() {
-        return kF;
-    }
-
-    public double getPTerm() {
-        return pTerm;
-    }
-
-    public double getITerm() {
-        return iTerm;
-    }
-
-    public double getDTerm() {
-        return dTerm;
-    }
-
-    public double getFTerm() {
-        return fTerm;
-    }
-
-    public double getRecoveryBoostPower() {
-        return recoveryBoostPower;
-    }
-
-    public boolean isFastRecoveryActive() {
-        return fastRecoveryActive;
-    }
-
-    public double getAppliedPower() {
-        return appliedPower;
+    /** For the tuning OpMode: changes this instance's gains immediately. */
+    public void setPidfGains(double kP, double kI, double kF) {
+        this.kP = nonNegative(kP);
+        this.kI = nonNegative(kI);
+        this.kF = nonNegative(kF);
+        resetController();
     }
 
     public java.util.Map<String, String> configSnapshot() {
-        java.util.Map<String, String> config = new java.util.LinkedHashMap<>();
-        config.put("shooter.kp", String.valueOf(kP));
-        config.put("shooter.ki", String.valueOf(kI));
-        config.put("shooter.kd", String.valueOf(kD));
-        config.put("shooter.kf", String.valueOf(kF));
-        config.put("shooter.feedforward_reference_volts", String.valueOf(FEEDFORWARD_REFERENCE_VOLTS));
-        config.put("shooter.velocity_filter_alpha", String.valueOf(VELOCITY_FILTER_ALPHA));
-        config.put("shooter.velocity_filter_period_seconds", String.valueOf(VELOCITY_FILTER_PERIOD_SECONDS));
-        config.put("shooter.spike_rejection_enabled", String.valueOf(SPIKE_REJECTION_ENABLED));
-        config.put("shooter.max_plausible_rise_rpm_per_second",
-                String.valueOf(MAX_PLAUSIBLE_RISE_RPM_PER_SECOND));
-        config.put("shooter.spike_quantum_allowance_rpm", String.valueOf(SPIKE_QUANTUM_ALLOWANCE_RPM));
-        config.put("shooter.max_consecutive_spike_rejections",
-                String.valueOf(MAX_CONSECUTIVE_SPIKE_REJECTIONS));
-        config.put("shooter.recovery_boost", String.valueOf(FEED_RECOVERY_POWER_BOOST));
-        config.put("shooter.recovery_full_error_rpm", String.valueOf(FEED_RECOVERY_FULL_ERROR_RPM));
-        config.put("shooter.recovery_entry_error_rpm", String.valueOf(FEED_RECOVERY_MIN_ERROR_RPM));
-        config.put("shooter.recovery_exit_error_rpm", String.valueOf(FEED_RECOVERY_EXIT_ERROR_RPM));
-        config.put("shooter.ready_tolerance_rpm", String.valueOf(READY_TOLERANCE_RPM));
-        config.put("shooter.ready_raw_tolerance_rpm", String.valueOf(READY_RAW_TOLERANCE_RPM));
-        config.put("shooter.ready_stable_seconds", String.valueOf(READY_STABLE_SECONDS));
-        return config;
+        java.util.Map<String, String> c = new java.util.LinkedHashMap<>();
+        c.put("shooter.TUNE_VERSION", TUNE_VERSION);
+        c.put("shooter.kp", String.valueOf(kP));
+        c.put("shooter.ki", String.valueOf(kI));
+        c.put("shooter.kf", String.valueOf(kF));
+        c.put("shooter.feedforward_reference_volts", String.valueOf(FEEDFORWARD_REFERENCE_VOLTS));
+        c.put("shooter.velocity_filter_alpha", String.valueOf(VELOCITY_FILTER_ALPHA));
+        c.put("shooter.spike_rejection_enabled", String.valueOf(SPIKE_REJECTION_ENABLED));
+        c.put("shooter.integral_zone_rpm", String.valueOf(INTEGRAL_ZONE_RPM));
+        c.put("shooter.recovery_boost", String.valueOf(FEED_RECOVERY_POWER_BOOST));
+        c.put("shooter.recovery_full_error_rpm", String.valueOf(FEED_RECOVERY_FULL_ERROR_RPM));
+        c.put("shooter.recovery_entry_error_rpm", String.valueOf(FEED_RECOVERY_MIN_ERROR_RPM));
+        c.put("shooter.recovery_exit_error_rpm", String.valueOf(FEED_RECOVERY_EXIT_ERROR_RPM));
+        c.put("shooter.ready_tolerance_rpm", String.valueOf(READY_TOLERANCE_RPM));
+        c.put("shooter.ready_raw_tolerance_rpm", String.valueOf(READY_RAW_TOLERANCE_RPM));
+        c.put("shooter.ready_stable_seconds", String.valueOf(READY_STABLE_SECONDS));
+        c.put("shooter.shot_distance_in", java.util.Arrays.toString(SHOT_DISTANCE_IN));
+        c.put("shooter.shot_rpm", java.util.Arrays.toString(SHOT_RPM));
+        return c;
     }
 
-    /** Adds the complete controller state to a flight-recorder row for PIDF tuning. */
-    public void logTo(FlightRecorder recorder) {
+    /** Column names match 75accbe so older analysis sheets still import. */
+    public void logTo(FlightRecorder r) {
         double actualRpm = getActualRpm();
-        recorder.put("shoot_enabled", enabled);
-        recorder.put("shoot_target_rpm", targetRpm);
-        recorder.put("shoot_distance_bucket_in", distanceBucketIn);
-        recorder.put("shoot_cmd_rpm", commandedRpm);
-        recorder.put("shoot_actual_rpm", actualRpm);
-        recorder.put("shoot_accepted_rpm", lastAcceptedValid
-                ? ticksPerSecondToRpm(lastAcceptedTps) : Double.NaN);
-        recorder.put("shoot_accepted_valid", lastAcceptedValid);
-        recorder.put("shoot_spike_rejected", spikeRejectedThisLoop);
-        recorder.put("shoot_spike_rejections_consecutive", consecutiveSpikeRejections);
-        recorder.put("shoot_spike_rejections_total", totalSpikeRejections);
-        recorder.put("shoot_control_rpm", ticksPerSecondToRpm(filteredActualTps));
-        recorder.put("shoot_error_rpm", targetRpm - actualRpm);
-        recorder.put("shoot_at_speed", atSpeed);
-        recorder.put("shoot_power", appliedPower);
-        recorder.put("shoot_p", pTerm);
-        recorder.put("shoot_i", iTerm);
-        recorder.put("shoot_d", dTerm);
-        recorder.put("shoot_f", fTerm);
-        recorder.put("shoot_fast_recovery", fastRecoveryActive);
-        recorder.put("shoot_recovery_boost", recoveryBoostPower);
-        recorder.put("shoot_kp", kP);
-        recorder.put("shoot_ki", kI);
-        recorder.put("shoot_kd", kD);
-        recorder.put("shoot_kf", kF);
-        recorder.put("shoot_kp_micro", kP * 1e6);
-        recorder.put("shoot_ki_micro", kI * 1e6);
-        recorder.put("shoot_kd_micro", kD * 1e6);
-        recorder.put("shoot_kf_micro", kF * 1e6);
-        recorder.put("shoot_batt_v", batteryVolts);
-        recorder.put("shoot_voltage_scale", voltageScale);
-        recorder.put("shoot_ready_ms", readySeconds * 1000.0);
+        r.put("shoot_enabled", enabled);
+        r.put("shoot_target_rpm", targetRpm);
+        r.put("shoot_cmd_rpm", getCommandedRpm());
+        r.put("shoot_actual_rpm", actualRpm);
+        r.put("shoot_accepted_rpm", lastAcceptedValid ? tpsToRpm(lastAcceptedTps) : Double.NaN);
+        r.put("shoot_spike_rejected", spikeRejectedThisLoop);
+        r.put("shoot_spike_rejections_total", totalSpikeRejections);
+        r.put("shoot_control_rpm", tpsToRpm(filteredTps));
+        r.put("shoot_error_rpm", targetRpm - actualRpm);
+        r.put("shoot_at_speed", atSpeed);
+        r.put("shoot_ready_ms", readySeconds * 1000.0);
+        r.put("shoot_power", appliedPower);
+        r.put("shoot_p", pTerm);
+        r.put("shoot_i", iTerm);
+        r.put("shoot_f", fTerm);
+        r.put("shoot_fast_recovery", fastRecoveryActive);
+        r.put("shoot_recovery_boost", recoveryBoostPower);
+        r.put("shoot_kp_micro", kP * 1e6);
+        r.put("shoot_ki_micro", kI * 1e6);
+        r.put("shoot_kf_micro", kF * 1e6);
+        r.put("shoot_batt_v", batteryVolts);
+        r.put("shoot_voltage_scale", voltageScale);
     }
 
     public void stop() {
         enabled = false;
-        commandedRpm = 0;
-        readySeconds = 0;
-        atSpeed = false;
         stopFlywheel();
     }
 
     private void stopFlywheel() {
         robot.outtake.setPower(0);
-        pTerm = 0;
-        iTerm = 0;
-        dTerm = 0;
-        fTerm = 0;
-        recoveryBoostPower = 0;
-        fastRecoveryActive = false;
-        appliedPower = 0;
+        pTerm = iTerm = fTerm = recoveryBoostPower = appliedPower = 0;
         batterySampleSeconds = BATTERY_SAMPLE_SECONDS;
         voltageScale = 1.0;
-        resetPID();
+        resetController();
     }
 
-    private void resetPID() {
-        integralSum = 0.0;
-        lastError = 0.0;
-        filteredActualTps = 0.0;
-        velocityFilterInitialized = false;
-        lastAcceptedTps = 0.0;
+    private void resetController() {
+        integralSum = lastErrorTps = 0;
+        filteredTps = 0;
+        filterInitialized = false;
+        lastAcceptedTps = 0;
         lastAcceptedValid = false;
         consecutiveSpikeRejections = 0;
         spikeRejectedThisLoop = false;
@@ -477,22 +291,8 @@ public class shooterSubsystem {
         atSpeed = false;
     }
 
-    private double rpmToTicksPerSecond(double rpm) {
-        return rpm * MOTOR_REVS_PER_OUTTAKE_REV
-                * MOTOR_TICKS_PER_REVOLUTION / 60.0;
-    }
-
-    private double ticksPerSecondToRpm(double ticksPerSecond) {
-        return ticksPerSecond * 60.0
-                / (MOTOR_TICKS_PER_REVOLUTION * MOTOR_REVS_PER_OUTTAKE_REV);
-    }
-
-    private double clamp(double value, double min, double max) {
-        return Math.max(min, Math.min(max, value));
-    }
-
-    private double nonNegativeFinite(double value) {
-        return Double.isFinite(value) ? Math.max(0, value) : 0;
-    }
-
+    private static double rpmToTps(double rpm) { return rpm * TICKS_PER_REV / 60.0; }
+    private static double tpsToRpm(double tps) { return tps * 60.0 / TICKS_PER_REV; }
+    private static double clamp(double v, double min, double max) { return Math.max(min, Math.min(max, v)); }
+    private static double nonNegative(double v) { return Double.isFinite(v) ? Math.max(0, v) : 0; }
 }
