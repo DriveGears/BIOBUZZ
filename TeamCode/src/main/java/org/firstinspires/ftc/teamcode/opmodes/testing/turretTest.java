@@ -24,24 +24,12 @@ public class turretTest extends LinearOpMode {
                 "Final left/right trim applied to every shot"),
         AIM_ANGLE_SCALE("AIM_ANGLE_SCALE", "x", 0.005,
                 "Above 1 aims farther left/right; below 1 pulls inward, mirrored about forward"),
-        CAMERA_LEFT_OF_SHOOTER_IN("CAMERA_LEFT_OF_SHOOTER_IN", "in", 0.10,
-                "Measured camera position left of the shooter axis"),
         CAMERA_HEIGHT_IN("CAMERA_HEIGHT_IN", "in", 0.10,
                 "Measured Limelight lens height from the floor"),
         CAMERA_UP_ANGLE_DEG("CAMERA_UP_ANGLE_DEG", "deg", 0.10,
                 "Measured Limelight upward mounting pitch"),
         DEFAULT_TAG_HEIGHT_IN("DEFAULT_TAG_HEIGHT_IN", "in", 0.10,
                 "Measured AprilTag center height from the floor"),
-        BANK_AIM_CENTER_OFFSET_IN("BANK_AIM_CENTER_OFFSET_IN", "in", 0.25,
-                "Left/right target distance even when shooter is centered"),
-        BANK_AIM_MAX_OFFSET_IN("BANK_AIM_MAX_OFFSET_IN", "in", 0.25,
-                "Maximum aim point distance left/right of hive center"),
-        BANK_AIM_FULL_SIDE_IN("BANK_AIM_FULL_SIDE_IN", "in", 0.25,
-                "Shooter side distance where maximum bank offset is reached"),
-        BANK_AIM_SWITCH_HYSTERESIS_IN("BANK_AIM_SWITCH_HYSTERESIS_IN", "in", 0.25,
-                "Must cross this far past center before changing aim side"),
-        BANK_AIM_SWITCH_HOLD_MS("BANK_AIM_SWITCH_HOLD_MS", "ms", 50.0,
-                "Minimum time between left/right aim-side changes"),
         TURRET_PIVOT_FORWARD_IN("TURRET_PIVOT_FORWARD_IN", "in", 0.10,
                 "Turret pivot position forward of the odometry origin"),
         TURRET_PIVOT_LEFT_IN("TURRET_PIVOT_LEFT_IN", "in", 0.10,
@@ -99,7 +87,7 @@ public class turretTest extends LinearOpMode {
         }
         telemetry.addLine("BioBuzz TeleOp Ready");
         addControlsTelemetry();
-        telemetry.addLine("LED: blue=manual, red=aligning, yellow=landmark/odometry lock, green=direct target lock");
+        telemetry.addLine("LED: blue=manual, red=aligning, yellow=odometry lock, green=direct target lock");
         turretSubsystem.Alliance testAlliance = turretSubsystem.Alliance.BLUE;
         while (!isStarted() && !isStopRequested()) {
             turret.refreshVisionPipeline();
@@ -240,7 +228,6 @@ public class turretTest extends LinearOpMode {
                 addControlsTelemetry();
                 telemetry.addData("FUSION (D-pad up)", turretSubsystem.ODOMETRY_FUSION_ENABLED ? "ON" : "OFF (vision only)");
                 telemetry.addData("Log", rec.getStatus());
-                telemetry.addData("Ready after stop (ms)", "%.0f", turret.getReadyAfterStopMs());
                 telemetry.addData("Loop", "%.1f ms (turret %.0f us)", dtSeconds * 1000.0,
                         turret.getUpdateMicros());
                 telemetry.addData("Drive", "Fwd=%.2f, Strafe=%.2f, Turn=%.2f", forward, strafe, turn);
@@ -267,75 +254,20 @@ public class turretTest extends LinearOpMode {
                 telemetry.addLine("Official CELL/tag geometry is fixed and is not tuned here.");
                 telemetry.addData("Alliance / CELL", "%s / %s",
                         turret.getAlliance(), turret.getSelectedClusterName());
-                telemetry.addData("Side Aim", "camera=%+.1f shooter=%+.1f, offset=%+.1f in (%+.2f deg)",
-                        turret.getCameraSideOfClusterIn(), turret.getShooterSideOfClusterIn(),
-                        turret.getBankAimOffsetIn(), turret.getBankAimCorrectionDeg());
-                telemetry.addData("Bank Target", "%s side of hive",
-                        turret.getBankAimSide());
-                telemetry.addLine("Bank rule: shooter LEFT -> aim RIGHT; shooter RIGHT -> aim LEFT");
-                double bankMaxIn = Math.max(0,
-                        Math.abs(turretSubsystem.BANK_AIM_MAX_OFFSET_IN));
-                double bankCenterIn = Math.min(bankMaxIn, Math.max(0,
-                        Math.abs(turretSubsystem.BANK_AIM_CENTER_OFFSET_IN)));
-                double bankFullSideIn = Math.max(0.1,
-                        Math.abs(turretSubsystem.BANK_AIM_FULL_SIDE_IN));
-                double bankHalfIn = bankCenterIn
-                        + (bankMaxIn - bankCenterIn) * 0.5;
-                telemetry.addData("Bank CENTER_OFFSET",
-                        "%.1f in = target shift while shooter is centered", bankCenterIn);
-                telemetry.addData("Bank MAX_OFFSET",
-                        "%.1f in = largest target shift from hive center", bankMaxIn);
-                telemetry.addData("Bank FULL_SIDE",
-                        "%.1f in = shooter side distance that reaches full %.1f in shift",
-                        bankFullSideIn, bankMaxIn);
-                telemetry.addData("Bank Example",
-                        "RIGHT %.1f in -> aim LEFT %.1f in (LEFT side mirrors this)",
-                        bankFullSideIn / 2.0, bankHalfIn);
-                telemetry.addData("Bank Switch Guards",
-                        "cross %.1f in past center | hold %.0f ms | %.0f ms remaining",
-                        turretSubsystem.BANK_AIM_SWITCH_HYSTERESIS_IN,
-                        turretSubsystem.BANK_AIM_SWITCH_HOLD_MS,
-                        turret.getBankAimSwitchRemainingMs());
                 telemetry.addData("Target Visible", turret.hasTarget()
-                        ? "YES (" + turret.getVisibleTagCount() + " target tags)"
-                        : turret.isLandmarkTrackingActive()
-                          ? "LANDMARK TAGS (target IDs hidden)"
-                        : turret.isOdometryTrackingActive()
-                          ? "ODOMETRY (vision lost)" : "NO");
+                        ? "YES (tag " + turret.getSelectedTagId() + ")"
+                        : turret.isOdometryTrackingActive() ? "ODOMETRY (vision lost)" : "NO");
                 telemetry.addData("All BIOBUZZ Tags", turret.getVisibleTagIds());
-                telemetry.addData("Landmark Assist", "links=%d sourceCluster=%d active=%s",
-                        turret.getLandmarkLinkCount(),
-                        turret.getLandmarkSourceClusterFirstId(),
-                        turret.isLandmarkTrackingActive());
-                telemetry.addData("Velocity Prediction", "rate=%+.1f deg/s lead=%+.2f deg lookahead=%.0f ms",
-                        turret.getTargetBearingRateDegPerSec(),
-                        turret.getPredictionLeadDeg(),
-                        turretSubsystem.VELOCITY_PREDICTION_LOOKAHEAD_MS);
-                telemetry.addData("Visual Correction Age", "%.0f / %.0f ms ready window",
-                        turret.getVisualCorrectionAgeMs(),
-                        turretSubsystem.VISUAL_READY_MAX_AGE_MS);
-                telemetry.addData("Hive Field Memory",
-                        !turret.hasFieldTargetMemory() ? "EMPTY"
-                                : turret.isOdometryPoseValid()
-                                  ? "SAVED / TRACKING"
-                                        : "SAVED / ODOMETRY INVALID");
                 telemetry.addData("Hive Field Point", turret.hasFieldTargetMemory()
-                        ? String.format(java.util.Locale.US, "x=%.1f y=%.1f in",
-                                turret.getFieldTargetXIn(), turret.getFieldTargetYIn())
+                        ? String.format(java.util.Locale.US, "x=%.1f y=%.1f in (odometry %s)",
+                                turret.getFieldTargetXIn(), turret.getFieldTargetYIn(),
+                                turret.isOdometryPoseValid() ? "OK" : "INVALID")
                         : "EMPTY");
-                telemetry.addData("Odo Target", "active=%s age=%.0f ms bearing=%+.1f dist=%.1f",
-                        turret.isOdometryTrackingActive(), turret.getTargetAgeMs(),
-                        turret.getOdometryTrackedBearingDeg(),
-                        turret.getOdometryTrackedDistanceIn());
                 telemetry.addData("Turret Reachability", turret.isTargetClamped()
                         ? String.format(java.util.Locale.US,
                                 "UNREACHABLE: requested %.1f -> stop %.1f ticks; TURN ROBOT TOWARD HIVE",
                                 turret.getRequestedTargetTicks(), turret.getTargetTicks())
-                        : turret.isTargetWrapped()
-                          ? "reachable through equivalent revolution"
-                          : "reachable");
-                telemetry.addData("Cluster Center", turret.isClusterGeometryValid()
-                        ? "GEOMETRY SOLVED" : "ANGULAR FALLBACK");
+                        : "reachable");
                 telemetry.addData("Aim Ready?", turret.isAimReady() ? "READY" : "ALIGNING");
                 telemetry.addData("Turret Position", "%d -> %.1f ticks [%d, %d]",
                         turret.getCurrentTicks(), turret.getTargetTicks(),
@@ -362,11 +294,8 @@ public class turretTest extends LinearOpMode {
                         turretSubsystem.STATIC_FRICTION_POWER);
                 telemetry.addData("Turret Vision", "tx=%+.2f deg, err=%+.2f deg",
                         turret.getFilteredTxDeg(), turret.getLastVisionErrorDeg());
-                telemetry.addData("Range", "used=%.1f raw=%.1f filtered=%.1f fused=%.1f",
-                        turret.getShooterDistanceIn(), turret.getRawDistanceIn(),
-                        turret.getDistanceIn(), turret.getFusedDistanceIn());
-                telemetry.addData("Range Protection", "shotFreeze=%s disagreement=%+.1f in",
-                        turret.isDistanceFrozenAfterShot(), turret.getRangeDisagreementIn());
+                telemetry.addData("Range", "used=%.1f raw=%.1f in",
+                        turret.getShooterDistanceIn(), turret.getRawDistanceIn());
                 telemetry.addData("Shooter", "Enabled=%s, Actual RPM=%.0f", shooter.isEnabled() ? "ON" : "OFF", shooter.getActualRpm());
                 telemetry.update();
             }
@@ -449,15 +378,9 @@ public class turretTest extends LinearOpMode {
         switch (calibration) {
             case FINAL_AIM_OFFSET_DEG: return turret.getTotalAimOffsetDeg();
             case AIM_ANGLE_SCALE: return turretSubsystem.AIM_ANGLE_SCALE;
-            case CAMERA_LEFT_OF_SHOOTER_IN: return turretSubsystem.CAMERA_LEFT_OF_SHOOTER_IN;
             case CAMERA_HEIGHT_IN: return turretSubsystem.CAMERA_HEIGHT_IN;
             case CAMERA_UP_ANGLE_DEG: return turretSubsystem.CAMERA_UP_ANGLE_DEG;
             case DEFAULT_TAG_HEIGHT_IN: return turretSubsystem.DEFAULT_TAG_HEIGHT_IN;
-            case BANK_AIM_CENTER_OFFSET_IN: return turretSubsystem.BANK_AIM_CENTER_OFFSET_IN;
-            case BANK_AIM_MAX_OFFSET_IN: return turretSubsystem.BANK_AIM_MAX_OFFSET_IN;
-            case BANK_AIM_FULL_SIDE_IN: return turretSubsystem.BANK_AIM_FULL_SIDE_IN;
-            case BANK_AIM_SWITCH_HYSTERESIS_IN: return turretSubsystem.BANK_AIM_SWITCH_HYSTERESIS_IN;
-            case BANK_AIM_SWITCH_HOLD_MS: return turretSubsystem.BANK_AIM_SWITCH_HOLD_MS;
             case TURRET_PIVOT_FORWARD_IN: return OdometryConfig.TURRET_PIVOT_FORWARD_IN;
             case TURRET_PIVOT_LEFT_IN: return OdometryConfig.TURRET_PIVOT_LEFT_IN;
             default: throw new IllegalArgumentException("Unknown calibration " + calibration);
@@ -473,9 +396,6 @@ public class turretTest extends LinearOpMode {
             case AIM_ANGLE_SCALE:
                 turretSubsystem.AIM_ANGLE_SCALE = clamp(value, 0.50, 1.50);
                 break;
-            case CAMERA_LEFT_OF_SHOOTER_IN:
-                turretSubsystem.CAMERA_LEFT_OF_SHOOTER_IN = clamp(value, -24, 24);
-                break;
             case CAMERA_HEIGHT_IN:
                 turretSubsystem.CAMERA_HEIGHT_IN = clamp(value, 1, 40);
                 break;
@@ -484,21 +404,6 @@ public class turretTest extends LinearOpMode {
                 break;
             case DEFAULT_TAG_HEIGHT_IN:
                 turretSubsystem.DEFAULT_TAG_HEIGHT_IN = clamp(value, 1, 100);
-                break;
-            case BANK_AIM_CENTER_OFFSET_IN:
-                turretSubsystem.BANK_AIM_CENTER_OFFSET_IN = clamp(value, 0, 48);
-                break;
-            case BANK_AIM_MAX_OFFSET_IN:
-                turretSubsystem.BANK_AIM_MAX_OFFSET_IN = clamp(value, 0, 48);
-                break;
-            case BANK_AIM_FULL_SIDE_IN:
-                turretSubsystem.BANK_AIM_FULL_SIDE_IN = clamp(value, 0.25, 48);
-                break;
-            case BANK_AIM_SWITCH_HYSTERESIS_IN:
-                turretSubsystem.BANK_AIM_SWITCH_HYSTERESIS_IN = clamp(value, 0, 24);
-                break;
-            case BANK_AIM_SWITCH_HOLD_MS:
-                turretSubsystem.BANK_AIM_SWITCH_HOLD_MS = clamp(value, 0, 5000);
                 break;
             case TURRET_PIVOT_FORWARD_IN:
                 OdometryConfig.TURRET_PIVOT_FORWARD_IN = clamp(value, -24, 24);

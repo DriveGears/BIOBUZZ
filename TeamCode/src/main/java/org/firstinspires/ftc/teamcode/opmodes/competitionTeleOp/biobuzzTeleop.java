@@ -246,20 +246,8 @@ public abstract class biobuzzTeleop extends LinearOpMode {
                         turret.getTrackingState(), turret.getTrackingStateReason());
                 telemetry.addData("Target Visible", turret.hasTarget()
                         ? "YES (ID: " + turret.getSelectedTagId() + ")"
-                        : turret.isLandmarkTrackingActive()
-                          ? "LANDMARK TAGS (target IDs hidden)"
                         : turret.isOdometryTrackingActive()
                           ? "ODOMETRY MEMORY" : "NO");
-                telemetry.addData("Landmark Assist", "links=%d sourceCluster=%d active=%s",
-                        turret.getLandmarkLinkCount(),
-                        turret.getLandmarkSourceClusterFirstId(),
-                        turret.isLandmarkTrackingActive());
-                telemetry.addData("Velocity Prediction", "rate=%+.1f deg/s lead=%+.2f deg",
-                        turret.getTargetBearingRateDegPerSec(),
-                        turret.getPredictionLeadDeg());
-                telemetry.addData("Visual Correction Age", "%.0f / %.0f ms ready window",
-                        turret.getVisualCorrectionAgeMs(),
-                        turretSubsystem.VISUAL_READY_MAX_AGE_MS);
                 telemetry.addData("Hive Field Memory",
                         !turret.hasFieldTargetMemory() ? "EMPTY"
                                 : turret.isOdometryPoseValid()
@@ -291,15 +279,6 @@ public abstract class biobuzzTeleop extends LinearOpMode {
                 telemetry.addData("CELL Roll", Double.isFinite(turret.getSelectedClusterRollDeg())
                         ? String.format("%.1f deg (UP)", turret.getSelectedClusterRollDeg())
                         : "no scorable CELL");
-                telemetry.addData("Side Aim", "camera=%+.1f shooter=%+.1f, offset=%+.1f in (%+.2f deg)",
-                        turret.getCameraSideOfClusterIn(), turret.getShooterSideOfClusterIn(),
-                        turret.getBankAimOffsetIn(), turret.getBankAimCorrectionDeg());
-                telemetry.addData("Bank Target", "%s side of hive",
-                        turret.getBankAimSide());
-                telemetry.addData("Bank Switch Guard", "cross=%.1f in hold=%.0f ms remaining=%.0f ms",
-                        turretSubsystem.BANK_AIM_SWITCH_HYSTERESIS_IN,
-                        turretSubsystem.BANK_AIM_SWITCH_HOLD_MS,
-                        turret.getBankAimSwitchRemainingMs());
                 telemetry.addData("RGB Command", outtakeToggle
                                 ? "position=%.3f, pulse=%.0f us" : "OFF (outtake disabled)",
                         turret.getIndicatorPosition(), turret.getIndicatorPulseUs());
@@ -311,17 +290,10 @@ public abstract class biobuzzTeleop extends LinearOpMode {
                                 : "NO VALID RANGE (RPM fallback active)");
                 telemetry.addData("Range Source",
                         turret.hasDistance() && Double.isFinite(shooterDistanceIn)
-                                ? turret.isDistanceFrozenAfterShot()
-                                  ? "HELD TARGET-TAG RANGE (SHOT)"
-                                  : turret.hasTarget()
-                                    ? "SELECTED TARGET CELL TAGS"
-                                    : "HELD LAST TARGET-TAG RANGE"
-                                : turret.hasTarget()
-                                  ? "TAG VISIBLE; CAMERA GEOMETRY INVALID"
-                                  : "NO ALLOWED TAG");
-                telemetry.addData("Range Protection", "shotFreeze=%s raw=%.1f disagreement=%+.1f in",
-                        turret.isDistanceFrozenAfterShot(), turret.getRawDistanceIn(),
-                        turret.getRangeDisagreementIn());
+                                ? turret.hasTarget()
+                                  ? "SELECTED TARGET CELL TAGS"
+                                  : "HELD LAST TARGET-TAG RANGE"
+                                : "NO ALLOWED TAG");
                 telemetry.addData("Chassis Aim Assist", "DISABLED");
                 telemetry.addData("Aim Ready?", turret.isAimReady() ? "READY" : "ALIGNING");
                 telemetry.addData("Intake Toggle", intakeToggle ? "ON" : "OFF");
@@ -338,7 +310,6 @@ public abstract class biobuzzTeleop extends LinearOpMode {
                         Math.toDegrees(robot.odo.getHeading(
                                 AngleUnit.RADIANS)));
                 telemetry.addData("FUSION", "ON (competition locked)");
-                telemetry.addData("Ready after stop (ms)", "%.0f", turret.getReadyAfterStopMs());
                 telemetry.addData("Log", rec.getStatus());
                 addControlsTelemetry();
 
@@ -400,16 +371,7 @@ public abstract class biobuzzTeleop extends LinearOpMode {
         packet.put("turret.power", turret.getAppliedPower());
         packet.put("turret.tx_deg", turret.getFilteredTxDeg());
         packet.put("turret.aim_ready", turret.isAimReady() ? 1.0 : 0.0);
-        packet.put("turret.visual_correction_age_ms", turret.getVisualCorrectionAgeMs());
         packet.put("turret.target_visible", turret.hasTarget() ? 1.0 : 0.0);
-        packet.put("turret.landmark_active",
-                turret.isLandmarkTrackingActive() ? 1.0 : 0.0);
-        packet.put("turret.landmark_links", turret.getLandmarkLinkCount());
-        packet.put("turret.landmark_source_cluster",
-                turret.getLandmarkSourceClusterFirstId());
-        packet.put("turret.target_rate_deg_s",
-                turret.getTargetBearingRateDegPerSec());
-        packet.put("turret.prediction_lead_deg", turret.getPredictionLeadDeg());
         packet.put("turret.field_memory_valid", turret.hasFieldTargetMemory() ? 1.0 : 0.0);
         packet.put("turret.hard_limit_fault", turret.hasHardLimitFault() ? 1.0 : 0.0);
         packet.put("turret.odometry_pose_valid", turret.isOdometryPoseValid() ? 1.0 : 0.0);
@@ -418,14 +380,7 @@ public abstract class biobuzzTeleop extends LinearOpMode {
         packet.put("turret.cluster_first_id", turret.getSelectedClusterFirstId());
         putIfFinite(packet, "turret.distance_in", turret.getDistanceIn());
         putIfFinite(packet, "turret.raw_distance_in", turret.getRawDistanceIn());
-        putIfFinite(packet, "turret.fused_distance_in", turret.getFusedDistanceIn());
         putIfFinite(packet, "turret.shooter_distance_in", turret.getShooterDistanceIn());
-        putIfFinite(packet, "turret.range_disagreement_in", turret.getRangeDisagreementIn());
-        packet.put("turret.distance_shot_freeze",
-                turret.isDistanceFrozenAfterShot() ? 1.0 : 0.0);
-        packet.put("turret.fused_distance_valid", turret.hasFusedDistance() ? 1.0 : 0.0);
-        packet.put("turret.robot_speed_in_s", turret.getRobotSpeedInPerSec());
-        packet.put("turret.geometry_valid", turret.isClusterGeometryValid() ? 1.0 : 0.0);
         putIfFinite(packet, "battery.volts", turret.getBatteryVolts());
         packet.put("loop.ms", dtSeconds * 1000.0);
 
