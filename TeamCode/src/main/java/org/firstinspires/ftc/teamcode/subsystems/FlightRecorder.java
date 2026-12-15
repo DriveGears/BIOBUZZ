@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
+import org.firstinspires.ftc.teamcode.BuildInfo;
 
 import java.io.BufferedWriter;
 import java.io.File;
@@ -68,7 +69,8 @@ public class FlightRecorder {
         }
         basePath = path;
         Arrays.fill(values, Double.NaN);
-        event("RECORDER_START ok=" + ok + (ok ? "" : " error=" + error));
+        event("RECORDER_START ok=" + ok + " build=" + BuildInfo.summary()
+                + (ok ? "" : " error=" + error));
     }
 
     /** Creates a recorder; never returns null and never throws. */
@@ -79,8 +81,12 @@ public class FlightRecorder {
     /** Writes the config snapshot (tunables, build tag, anything useful for diagnosis). */
     public void writeConfig(Map<String, String> config) {
         if (!ok) return;
+        // Every snapshot starts with the code version, so a log always says which code made it.
+        Map<String, String> all = new LinkedHashMap<>();
+        BuildInfo.addTo(all);
+        all.putAll(config);
         try (BufferedWriter w = new BufferedWriter(new FileWriter(basePath + "_config.txt"))) {
-            for (Map.Entry<String, String> e : config.entrySet()) {
+            for (Map.Entry<String, String> e : all.entrySet()) {
                 w.write(e.getKey() + " = " + e.getValue());
                 w.newLine();
             }
@@ -187,7 +193,8 @@ public class FlightRecorder {
     }
 
     public String getStatus() {
-        return ok ? "REC rows=" + rows + " " + basePath : "LOG OFF " + error;
+        return (ok ? "REC rows=" + rows + " " + basePath : "LOG OFF " + error)
+                + " | code " + BuildInfo.summary();
     }
 
     public boolean isOk() {

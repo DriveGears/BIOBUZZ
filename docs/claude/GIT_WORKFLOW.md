@@ -18,6 +18,9 @@ master  (protected: the code the robot runs at competitions)
 - **Claude never approves or merges a PR**, never pushes to `master`, and never bypasses
   branch protection, even on a laptop logged in as an admin.
 - Competition versions are tagged on master: `comp-<yyyy-mm-dd>-<event>` (e.g. `comp-2026-12-13-bolton`).
+  Only the lead creates tags (RELEASE.md).
+- Bugs and tasks live in GitHub Issues (templates require a log for bugs). Work on an issue →
+  name the branch after it (`kayla/12-shoot2-pose`) and put `Fixes #12` in the PR.
 
 ## Keeping branches under control
 
@@ -70,9 +73,11 @@ work from the robot). Every install is recorded with the branch and commit.
 ## Asking for approval (pull request into master)
 
 When the change is robot-tested (or is docs/tools only), use the `request-approval` skill:
-1. `git fetch origin && git merge origin/master`, build, push.
+1. `git fetch origin && git merge origin/master`, then `python3 -I tools/ci/check_conventions.py`
+   and `./gradlew :TeamCode:testDebugUnitTest assembleDebug`, then push.
 2. `gh pr create --base master --head <branch>` with the template filled in: what, why,
-   **telemetry evidence** (log names + numbers), protected files touched, rollback.
+   **telemetry evidence** (log names + numbers), protected files touched, rollback, and
+   `Fixes #<issue>` if it solves an issue.
 3. Tell the programmer it's waiting for the lead's approval, and give them the PR link.
 4. While waiting they may keep testing on the same branch (new pushes update the PR; the
    lead's approval is dismissed if the code changes, so they re-check it).

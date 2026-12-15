@@ -19,6 +19,8 @@ Wi-Fi (`20261-RC`) just long enough to save logs and install, then hops back.
    - builds, joins `20261-RC`, **saves any new hub logs to `logs/hub/`** (the previous test's
      telemetry), installs, rejoins home Wi-Fi, appends to `logs/deploy_history.jsonl`.
 6. **Report** in one or two lines: success/failure, commit installed, seconds offline, new logs saved.
+   The install is also recorded on the robot (`status` shows it), and the DS `Log` line shows
+   `code <branch>@<commit>` on the next INIT.
 7. **Start the feedback loop** (FEEDBACK.md): exact test instructions, then wait.
 
 No internet at all (competition venue)? Commit, then `deploy --offline`; push later.
@@ -30,6 +32,8 @@ No internet at all (competition venue)? Commit, then `deploy --offline`; push la
 | `python3 tools/deploy/auto_deploy.py logs` | Robot Wi-Fi → save new hub logs → home Wi-Fi |
 | `python3 tools/deploy/auto_deploy.py build` | Build only |
 | `python3 tools/deploy/auto_deploy.py check` | Verify this laptop's setup (no Wi-Fi change) |
+| `python3 tools/deploy/auto_deploy.py status` | Robot Wi-Fi → show what's installed + recent installs (stored on the robot) → home Wi-Fi |
+| `python3 tools/deploy/auto_deploy.py install-release comp-<...>` | Install a competition build made by GitHub (see RELEASE.md) |
 | `tools/pull_logs.sh` | Older USB-C log pull (only if wireless fails and they have a cable) |
 
 ## When it fails

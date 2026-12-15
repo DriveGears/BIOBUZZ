@@ -3,6 +3,16 @@
 Read nearby code before writing. When this file and the existing code disagree, follow the
 existing code and mention the inconsistency to the programmer.
 
+**Machine-checked:** `python3 -I tools/ci/check_conventions.py` enforces the key rules (OpModes
+record telemetry, OpMode groups, hardware only through `Hardware`, device names only in
+`Specifications`, subsystems have `logTo`/`configSnapshot`, no committed logs/APKs). GitHub runs it on
+every push and a PR can't merge with a new violation. Existing violations are grandfathered in
+`tools/ci/conventions_baseline.json`; when you fix one, remove its line. Never add lines by hand.
+`python3 -I tools/ci/check_docs.py` keeps the rule files working (links resolve, skills exist,
+size budgets). In Claude Code, the commit gate (`tools/claude/bash_gate.py`) runs both before every
+commit and push, and blocks `--no-verify` and pushes to master. A new check must be shown failing on
+a deliberate bad example before it's trusted (see [LESSONS.md](LESSONS.md)).
+
 ## Layout — `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`
 
 | Folder | Holds |

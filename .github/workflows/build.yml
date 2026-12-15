@@ -1,22 +1,64 @@
-# Builds the robot app on every push and every pull request.
+# Runs on every push and pull request: convention check, docs check, unit tests, build.
 # Pull requests into master can't merge unless this "build" check passes.
+# Every run stores the robot app (APK) as a download; comp-* tags also get a GitHub
+# Release with the APK attached, installable with: tools/deploy/auto_deploy.py install-release <tag>
 name: build
 on:
   push:
   pull_request:
     branches: [master]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag or commit to build (e.g. comp-2026-12-13-bolton). comp-* tags get a release."
+        required: true
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build robot app
+      - name: Convention check
+        run: |
+          if [ -f tools/ci/check_conventions.py ]; then python3 -I tools/ci/check_conventions.py; else echo "no checker at this ref"; fi
+      - name: Docs check
+        run: |
+          if [ -f tools/ci/check_docs.py ]; then python3 -I tools/ci/check_docs.py; else echo "no docs checker at this ref"; fi
+      - name: Unit tests and build
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew :TeamCode:testDebugUnitTest assembleDebug --no-daemon
+      - name: Test report
+        if: always()
+        run: |
+          for f in TeamCode/build/test-results/testDebugUnitTest/*.xml; do
+            [ -f "$f" ] && grep -o 'testsuite name="[^"]*" tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$f"
+          done || true
+      - name: Store robot app
+        uses: actions/upload-artifact@v4
+        with:
+          name: robot-app-${{ github.sha }}
+          path: TeamCode/build/outputs/apk/debug/TeamCode-debug.apk
+          retention-days: 90
+      - name: Release competition tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.ref || github.ref_name }}
+        if: startsWith(inputs.ref || github.ref_name, 'comp-') && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/'))
+        run: |
+          cp TeamCode/build/outputs/apk/debug/TeamCode-debug.apk "TeamCode-${TAG}.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "TeamCode-${TAG}.apk" --clobber
+          else
+            gh release create "$TAG" "TeamCode-${TAG}.apk" --title "$TAG" \
+              --notes "Competition build of ${TAG} ($(git rev-parse --short HEAD)). Install: python3 tools/deploy/auto_deploy.py install-release ${TAG}"
+          fi

@@ -49,7 +49,8 @@ Claude Code also shows a permission prompt for edits to these paths (`.claude/se
 | `TeamCode/.../subsystems/FlightRecorder.java` | Telemetry for everything |
 | `TeamCode/.../opmodes/competitionTeleOp/biobuzzTeleop.java` and competition autos | What runs in matches |
 | `TeamCode/build.gradle`, `build.*.gradle`, `settings.gradle`, `gradle/`, `FtcRobotController/` | Build and SDK |
-| `CLAUDE.md`, `docs/claude/`, `.claude/`, `tools/deploy/` | These guardrails themselves |
+| `CLAUDE.md`, `docs/claude/`, `.claude/`, `tools/deploy/`, `tools/ci/`, `.github/` | These guardrails and the automatic checks themselves |
+| `tools/ci/conventions_baseline.json`, existing tests in `TeamCode/src/test/` | Weakening a check to get a green build hides bugs |
 | Any `DEFAULT_*` competition value | Only change after a robot log supports it (TESTING.md) |
 
 Tuning in a **test OpMode** (`opmodes/testing/`) or via FTC Dashboard live values is the
@@ -58,7 +59,10 @@ safe way to experiment; copy into competition defaults only after a passing test
 Never remove or loosen soft limits, stall guards, current/voltage protections, or timeouts
 unless the programmer asks explicitly and understands the risk.
 
-## 4. Nothing gets committed that doesn't build
+## 4. Nothing gets committed that doesn't build (and the checks stay honest)
+
+- Never delete or weaken a test, add a baseline entry, or skip the convention check to make a PR
+  pass. Fix the code, or explain why the rule should change and let the lead decide.
 
 - `./gradlew assembleDebug` (or `python3 tools/deploy/auto_deploy.py build`) must pass before
   every commit. If it fails, fix it or undo your change. Never commit "will fix later".
@@ -81,8 +85,9 @@ unless the programmer asks explicitly and understands the risk.
 
 - If a robot test fails and you can't fix it in this session, **revert your change** so the
   robot and the branch are left working for the next teammate. Say so in the report.
-- Mention unfinished work in the tuning report's "Open items" so the next session (maybe a
-  different person) picks it up from the repo, not from memory.
+- Mention unfinished work in the tuning report's "Open items" and the branch's handoff note
+  ([HANDOFF.md](HANDOFF.md)) so the next session (maybe a different person) picks it up from the
+  repo, not from memory.
 
 ## 7. When to stop and ask
 
@@ -90,4 +95,7 @@ Stop and ask the programmer (and suggest getting the lead) when:
 - the request needs a protected file, a second branch, a new library, or deleting someone's code;
 - a pull conflicts in a non-obvious way;
 - telemetry contradicts what they observed and you can't explain it;
-- the change would affect competition behaviour right before an event.
+- the change would affect competition behaviour right before an event;
+- the same build, check, deploy or robot test has failed **3 times** (show what was tried, the
+  log evidence and the likely cause; don't guess a fourth time);
+- the commit gate blocks a commit or push (fix the cause; never look for a way around it).

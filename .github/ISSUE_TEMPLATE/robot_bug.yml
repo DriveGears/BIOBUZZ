@@ -1,0 +1,47 @@
+name: Robot bug
+description: Something the robot did wrong. A log is required.
+labels: ["bug"]
+body:
+  - type: input
+    id: opmode
+    attributes:
+      label: OpMode
+      description: Exact Driver Station name
+      placeholder: OFFICIAL RED TeleOp
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected vs. what the robot did
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. INIT ...\n2. ..."
+    validations:
+      required: true
+  - type: input
+    id: log
+    attributes:
+      label: Log file(s)
+      description: From logs/hub/ (Claude can pull them with "get the logs")
+      placeholder: 20261215_141200_teleop_loop.csv
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Code version on the robot
+      description: The "code ..." part of the Driver Station Log line, or the log's build.commit
+      placeholder: master@0858b9d
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Battery, distance to target, alliance, what changed recently
