@@ -8,6 +8,9 @@ BIOBUZZ robot deploy tool (team 20261). Built-in Wi-Fi only, no cables.
   python3 tools/deploy/auto_deploy.py logs       # robot Wi-Fi -> save hub logs -> home Wi-Fi (no install)
   python3 tools/deploy/auto_deploy.py build      # build only, never touches Wi-Fi
   python3 tools/deploy/auto_deploy.py check      # check this laptop's setup, never touches Wi-Fi
+  python3 tools/deploy/auto_deploy.py status     # robot Wi-Fi -> read what's installed + install history -> home Wi-Fi
+  python3 tools/deploy/auto_deploy.py install-release comp-2026-12-13-bolton
+                                                 # install a competition build made by GitHub (no local build)
 
 Your internet is only down while the laptop is on the robot's Wi-Fi.
 
@@ -31,6 +34,7 @@ BEFORE leaving home Wi-Fi, so a pop-up can never strand you offline.
 """
 
 import json
+import urllib.request
 import os
 import platform
 import shutil
@@ -243,6 +247,28 @@ def install(cfg, apk):
     return True
 
 
+ROBOT_LAST = "/sdcard/FIRST/biobuzz_last_deploy.json"
+ROBOT_HISTORY = "/sdcard/FIRST/biobuzz_deploy_history.jsonl"
+
+
+def record_on_robot(cfg, entry):
+    """Leave the install record on the Control Hub itself, so any laptop can see what's installed."""
+    tmp = REPO / "logs" / ".last_deploy.json"
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    tmp.write_text(json.dumps(entry))
+    ok, _ = adb(cfg, "push", str(tmp), ROBOT_LAST, timeout=30)
+    if ok:
+        adb(cfg, "shell", f"cat {ROBOT_LAST} >> {ROBOT_HISTORY}; echo >> {ROBOT_HISTORY}", timeout=20)
+    else:
+        log("Note: couldn't write the install record to the robot.")
+
+
+def read_robot_record(cfg):
+    _, last = adb(cfg, "shell", "cat", ROBOT_LAST, timeout=20)
+    _, hist = adb(cfg, "shell", "tail", "-n", "10", ROBOT_HISTORY, timeout=20)
+    return last.strip(), hist.strip()
+
+
 def record_history(entry):
     hist = REPO / "logs" / "deploy_history.jsonl"
     hist.parent.mkdir(parents=True, exist_ok=True)
@@ -356,24 +382,76 @@ def cmd_deploy(cfg):
     apk = build(cfg)
     commit, branch = git("rev-parse", "--short", "HEAD"), git("rev-parse", "--abbrev-ref", "HEAD")
 
+    entry = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "action": "deploy", "branch": branch,
+             "commit": commit, "github": sync, "laptop": platform.node(),
+             "git_user": git("config", "user.name")}
+
     def action():
         new = sync_logs(cfg)  # save the previous test's telemetry before replacing the code
         log("Installing...")
-        return install(cfg, apk), new
+        ok = install(cfg, apk)
+        if ok:
+            record_on_robot(cfg, entry)
+        return ok, new
 
     ok, new = on_robot(cfg, action)
-    record_history({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "action": "deploy", "ok": ok,
-                    "branch": branch, "commit": commit, "github": sync, "new_logs": new})
+    record_history(dict(entry, ok=ok, new_logs=new))
     if not ok:
         raise Fail("Install failed.")
     log(f"Upload done ✅  ({branch} @ {commit}{'  NOT CHECKED AGAINST GITHUB' if sync == 'offline-unpushed' else ''})")
     notify("Upload done ✅")
 
 
+def cmd_status(cfg):
+    preflight(cfg, needs_wifi=True)
+    last, hist = on_robot(cfg, lambda: read_robot_record(cfg))
+    print("\nInstalled on the robot now:\n  " + (last or "(no install record on the robot yet)"))
+    if hist:
+        print("Recent installs (oldest first):")
+        for line in hist.splitlines():
+            if line.strip():
+                print("  " + line.strip())
+
+
+def cmd_install_release(cfg):
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if len(args) < 2 or not args[1].startswith("comp-"):
+        raise Fail("Usage: auto_deploy.py install-release comp-<date>-<event>")
+    tag = args[1]
+    preflight(cfg, needs_wifi=True)
+    dest = REPO / "logs" / "releases" / f"TeamCode-{tag}.apk"
+    if not dest.exists():
+        url = f"https://github.com/{cfg['github_repo']}/releases/download/{tag}/TeamCode-{tag}.apk"
+        log(f"Downloading {tag} from GitHub...")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            urllib.request.urlretrieve(url, dest)
+        except Exception as e:
+            raise Fail(f"Couldn't download {url}: {e}\n  Does the release exist? (GitHub Actions makes one for each comp-* tag.)")
+    entry = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "action": "install-release", "tag": tag,
+             "laptop": platform.node(), "git_user": git("config", "user.name")}
+
+    def action():
+        new = sync_logs(cfg)
+        log(f"Installing release {tag}...")
+        ok = install(cfg, dest)
+        if ok:
+            record_on_robot(cfg, entry)
+        return ok, new
+
+    ok, new = on_robot(cfg, action)
+    record_history(dict(entry, ok=ok, new_logs=new))
+    if not ok:
+        raise Fail("Install failed.")
+    log(f"Release {tag} installed ✅")
+    notify(f"Release {tag} installed ✅")
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     command = args[0] if args else "deploy"
-    commands = {"deploy": cmd_deploy, "logs": cmd_logs, "build": cmd_build, "check": cmd_check}
+    commands = {"deploy": cmd_deploy, "logs": cmd_logs, "build": cmd_build, "check": cmd_check,
+                "status": cmd_status, "install-release": cmd_install_release}
     if command not in commands:
         sys.exit(__doc__)
     cfg = load_config()

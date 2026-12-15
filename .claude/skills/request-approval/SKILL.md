@@ -12,9 +12,10 @@ You never approve, merge, or push to master yourself.
 1. Check readiness. Competition code (TeleOp/autos/subsystem defaults) needs robot-test evidence:
    a log in `logs/hub/` and the numbers. If it hasn't been tested, say so and plan the test (`robot-test`) first.
    Docs/tools/test-OpMode-only changes may go without a robot test (say so in the PR).
-2. `git status` clean; `git fetch origin && git merge origin/master`; `python3 tools/deploy/auto_deploy.py build`; `git push`.
+2. `git status` clean; `git fetch origin && git merge origin/master`; `python3 -I tools/ci/check_conventions.py`;
+   `./gradlew :TeamCode:testDebugUnitTest assembleDebug` (all must pass; fix on the branch, never weaken a check); `git push`.
 3. Open the PR with the template filled in from the session (what, why, telemetry evidence with log names and
-   key numbers, protected files touched, rollback, programmer):
+   key numbers, protected files touched, rollback, programmer, `Fixes #<n>` if it closes an issue):
    `gh pr create --base master --head <branch> --title "<area>: <what changed>" --body-file <temp file>`
    If one already exists for the branch (`gh pr view`), update its description instead of opening another.
 4. Give the programmer the PR link and say: "It's waiting for approval from the lead. You can keep testing

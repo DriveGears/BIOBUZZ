@@ -49,7 +49,8 @@ Claude Code also shows a permission prompt for edits to these paths (`.claude/se
 | `TeamCode/.../subsystems/FlightRecorder.java` | Telemetry for everything |
 | `TeamCode/.../opmodes/competitionTeleOp/biobuzzTeleop.java` and competition autos | What runs in matches |
 | `TeamCode/build.gradle`, `build.*.gradle`, `settings.gradle`, `gradle/`, `FtcRobotController/` | Build and SDK |
-| `CLAUDE.md`, `docs/claude/`, `.claude/`, `tools/deploy/` | These guardrails themselves |
+| `CLAUDE.md`, `docs/claude/`, `.claude/`, `tools/deploy/`, `tools/ci/`, `.github/` | These guardrails and the automatic checks themselves |
+| `tools/ci/conventions_baseline.json`, existing tests in `TeamCode/src/test/` | Weakening a check to get a green build hides bugs |
 | Any `DEFAULT_*` competition value | Only change after a robot log supports it (TESTING.md) |
 
 Tuning in a **test OpMode** (`opmodes/testing/`) or via FTC Dashboard live values is the
@@ -58,7 +59,10 @@ safe way to experiment; copy into competition defaults only after a passing test
 Never remove or loosen soft limits, stall guards, current/voltage protections, or timeouts
 unless the programmer asks explicitly and understands the risk.
 
-## 4. Nothing gets committed that doesn't build
+## 4. Nothing gets committed that doesn't build (and the checks stay honest)
+
+- Never delete or weaken a test, add a baseline entry, or skip the convention check to make a PR
+  pass. Fix the code, or explain why the rule should change and let the lead decide.
 
 - `./gradlew assembleDebug` (or `python3 tools/deploy/auto_deploy.py build`) must pass before
   every commit. If it fails, fix it or undo your change. Never commit "will fix later".

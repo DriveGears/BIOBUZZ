@@ -4,7 +4,7 @@
 HOW TO USE: in claude.ai create a Project "BIOBUZZ Robot Code".
   - Paste everything below the line into the Project's custom instructions.
   - Upload as Project knowledge: CLAUDE.md and every file in docs/claude/ (GUARDRAILS, GIT_WORKFLOW,
-    CODE_CONVENTIONS, TELEMETRY, TESTING, DEPLOY, FEEDBACK, ROBOT, SETUP), plus the newest
+    CODE_CONVENTIONS, TELEMETRY, TESTING, DEPLOY, FEEDBACK, ROBOT, SETUP, RELEASE, MAINTENANCE), plus the newest
     tools/TUNING_REPORT_*.md. Re-upload them when they change in the repo (the repo copy is the master).
 -->
 

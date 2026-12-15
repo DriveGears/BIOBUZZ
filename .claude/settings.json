@@ -32,7 +32,17 @@
       "Bash(gh pr view:*)",
       "Bash(gh pr edit:*)",
       "Bash(gh pr checks:*)",
-      "Bash(gh pr list:*)"
+      "Bash(gh pr list:*)",
+      "Bash(./gradlew :TeamCode:testDebugUnitTest:*)",
+      "Bash(python3 -I tools/ci/check_conventions.py)",
+      "Bash(gh issue list:*)",
+      "Bash(gh issue view:*)",
+      "Bash(gh issue create:*)",
+      "Bash(gh issue comment:*)",
+      "Bash(gh run list:*)",
+      "Bash(gh run view:*)",
+      "Bash(gh release view:*)",
+      "Bash(gh release list:*)"
     ],
     "ask": [
       "Edit(**/teamcode/hardware/**)",
@@ -58,7 +68,15 @@
       "Bash(git merge:*)",
       "Bash(git restore:*)",
       "Bash(git reset:*)",
-      "Bash(python3 tools/deploy/auto_deploy.py deploy --offline:*)"
+      "Bash(python3 tools/deploy/auto_deploy.py deploy --offline:*)",
+      "Bash(git tag:*)",
+      "Bash(git push origin comp-:*)",
+      "Bash(python3 -I tools/ci/check_conventions.py --update-baseline)",
+      "Edit(tools/ci/**)",
+      "Write(tools/ci/**)",
+      "Edit(.github/**)",
+      "Write(.github/**)",
+      "Edit(**/src/test/**)"
     ],
     "deny": [
       "Bash(git push origin master:*)",
@@ -91,7 +109,10 @@
       "Bash(gh api:*)",
       "Bash(gh repo edit:*)",
       "Bash(gh repo delete:*)",
-      "Bash(rm -rf:*)"
+      "Bash(rm -rf:*)",
+      "Bash(gh release delete:*)",
+      "Bash(gh issue delete:*)",
+      "Bash(git push --tags:*)"
     ]
   },
   "hooks": {

@@ -26,6 +26,18 @@ How BIOBUZZ tests (taken from `tools/TUNING_REPORT_2026-12-11.md` and
    copies; copy into `DEFAULT_*` / competition code only after a passing robot test, in its
    own commit that cites the log.
 
+## Automated tests (no robot needed)
+
+`TeamCode/src/test/java/...` holds JUnit tests for logic that doesn't need hardware: the shooter
+distance→RPM table, the turret motor controller, turret limits and angle math. Run
+`./gradlew :TeamCode:testDebugUnitTest` (GitHub runs them on every push; a PR can't merge if one fails).
+- Changing a table, a controller, or math → add/update a test in the same commit.
+- New pure logic → write it so it can be tested (a static method or a small class with no hardware,
+  like `TurretPositionController`).
+- A failing test means stop and look: either the change broke something, or the rule changed and
+  the test needs updating with a reason in the commit message. Never delete a test to get green.
+- Automated tests check the code's logic; only a robot test with telemetry proves robot behaviour.
+
 ## Test OpModes (Driver Station → group "Testing")
 
 | OpMode | Use for |

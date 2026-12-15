@@ -13,8 +13,9 @@ them to re-explain.
    `git pull`, `git merge origin/master`; report anything odd (uncommitted leftovers, someone
    else's branch, a second open branch, offline deploys not yet pushed, branches stale 14+ days).
    Follow [docs/claude/GIT_WORKFLOW.md](docs/claude/GIT_WORKFLOW.md).
-3. Check `logs/deploy_history.jsonl` (if present) for the last thing that was installed on the
-   robot, and the newest `tools/TUNING_REPORT_*.md` for current tuning state and open retests.
+3. Check the newest `tools/TUNING_REPORT_*.md` (current tuning, open retests), open GitHub issues
+   (`gh issue list --limit 15`), and `logs/deploy_history.jsonl` for the last install from this
+   laptop (`python3 tools/deploy/auto_deploy.py status` reads what's actually on the robot).
 
 ## Non-negotiable rules
 
@@ -29,7 +30,10 @@ them to re-explain.
 2. **Follow the existing code conventions**, not your own: [docs/claude/CODE_CONVENTIONS.md](docs/claude/CODE_CONVENTIONS.md).
 3. **One change at a time, with a rollback.** Record the old value, change one thing, test
    on the robot, keep it or roll it back. Details: [docs/claude/TESTING.md](docs/claude/TESTING.md).
-4. **Compiling is not testing.** Never say a change "works" or "fixes" something until a robot
+4. **Automatic checks must pass before asking for approval:** `python3 -I tools/ci/check_conventions.py`
+   and `./gradlew :TeamCode:testDebugUnitTest` (GitHub runs both on every push). When you change
+   pure logic (tables, controller math, angle math), add or update a unit test in `TeamCode/src/test/`.
+   **Compiling is not testing.** Never say a change "works" or "fixes" something until a robot
    log shows it. Say "builds; needs a robot test" instead.
 5. **"Upload it" means run the deploy tool** — the programmer should never have to touch Wi-Fi,
    adb, or Android Studio. Details: [docs/claude/DEPLOY.md](docs/claude/DEPLOY.md).
@@ -52,6 +56,10 @@ them to re-explain.
 | "approve it" / "merge it yourself" / "force push" / "reset it" / "new branch to try" | Explain the guardrail, offer the safe way → [GUARDRAILS.md](docs/claude/GUARDRAILS.md) |
 | "it's broken, undo it" | `undo` skill (`git revert`; revert PR if it's on master) |
 | new laptop / "it doesn't work on my computer" | [SETUP.md](docs/claude/SETUP.md) |
+| "what's on the robot?" | `python3 tools/deploy/auto_deploy.py status` (or the DS `Log` line: `code <branch>@<commit>`) |
+| "there's a bug" / "add to the list" | GitHub issue from the template (log required) → `gh issue create` |
+| competition coming up / "make a release" | [RELEASE.md](docs/claude/RELEASE.md) (tags: lead only) |
+| SDK update, stale branches, sync claude.ai | [MAINTENANCE.md](docs/claude/MAINTENANCE.md) |
 
 Robot facts (hardware names, OpModes, subsystems, network): [docs/claude/ROBOT.md](docs/claude/ROBOT.md).
 Team settings (robot Wi-Fi, main branch, approver): `tools/deploy/deploy_config.json`.

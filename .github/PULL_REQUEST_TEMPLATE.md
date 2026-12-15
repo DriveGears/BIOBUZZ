@@ -13,4 +13,10 @@
 ## How to roll back
 <!-- Old values, or "revert this PR" -->
 
+## Checks
+- [ ] `python3 -I tools/ci/check_conventions.py` passes (no new violations)
+- [ ] `./gradlew :TeamCode:testDebugUnitTest` passes; tests added/updated for changed logic
+- [ ] Fixes #
+- [ ] Touches `CLAUDE.md` or `docs/claude/`? Lead: re-upload them to the claude.ai Project after merge
+
 Programmer:

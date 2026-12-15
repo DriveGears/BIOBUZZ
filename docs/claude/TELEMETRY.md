@@ -51,7 +51,10 @@ BIOBUZZ tunes from data, not from memory or guesses. There are two telemetry cha
 3. **Events for things that happen once**: `rec.event("SHOOTER_PIDF ...")`, state transitions,
    target changes, limits hit, exceptions (`rec.exception("where", t)`). UPPER_SNAKE tag first,
    then `key=value` pairs.
-4. **Version tag.** When you change a subsystem's behaviour, bump its version string (e.g.
+4. **Code version is automatic.** Every build stamps its git branch/commit (`BuildInfo`); every
+   `_config.txt` starts with `build.commit`/`build.branch`/`build.dirty`, `RECORDER_START` logs it, and
+   `rec.getStatus()` (the DS `Log` line) ends with `code <branch>@<commit>`. Always check `build.commit`
+   when matching a log to code. **Subsystem version tag:** when you change a subsystem's behaviour, bump its version string (e.g.
    `turretSubsystem.TUNE_VERSION = "clean-v34-<what-changed>"`) and make sure it's in the
    config snapshot. Then every log says which code produced it.
 5. **Driver Station screen**, every OpMode:

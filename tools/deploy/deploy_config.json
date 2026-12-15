@@ -7,5 +7,6 @@
   "hub_log_dir": "/sdcard/FIRST/biobuzz_logs",
   "main_branch": "master",
   "approver": "nikitaartsim",
+  "github_repo": "DriveGears/BIOBUZZ",
   "mac_wifi_interface": "en0"
 }
