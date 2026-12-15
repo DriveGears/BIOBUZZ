@@ -19,6 +19,9 @@ have a checklist item reminding the lead.
 ## Weekly
 - Read the "Stale branches report" issue (updated every Monday by GitHub Actions); finish,
   merge or delete branches with their owners.
+- Read `docs/claude/LESSONS.md`: promote any lesson seen twice to a check, test or rule
+  (strongest form first).
+- Look for handoff notes in `docs/handoff/` on branches nobody has touched in a week.
 - Skim master's history (`git log --oneline origin/master -20`) and open issues.
 - Fix one grandfathered convention warning (`python3 -I tools/ci/check_conventions.py`), then
   remove it from `tools/ci/conventions_baseline.json` in the same PR. Never add entries by hand;

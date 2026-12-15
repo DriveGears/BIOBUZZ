@@ -79,6 +79,7 @@ Programmer observed: ...
 Telemetry shows: <numbers, with columns and time windows>
 Conclusion: keep / adjust / rolled back — because ...
 Next: <exact retest steps>
+Lesson: <anything that could go wrong again → also add to docs/claude/LESSONS.md, or "none">
 ```
 
 Keep a "Current settings" table and "Open items" list at the top of the newest report up to

@@ -85,8 +85,9 @@ unless the programmer asks explicitly and understands the risk.
 
 - If a robot test fails and you can't fix it in this session, **revert your change** so the
   robot and the branch are left working for the next teammate. Say so in the report.
-- Mention unfinished work in the tuning report's "Open items" so the next session (maybe a
-  different person) picks it up from the repo, not from memory.
+- Mention unfinished work in the tuning report's "Open items" and the branch's handoff note
+  ([HANDOFF.md](HANDOFF.md)) so the next session (maybe a different person) picks it up from the
+  repo, not from memory.
 
 ## 7. When to stop and ask
 
@@ -94,4 +95,7 @@ Stop and ask the programmer (and suggest getting the lead) when:
 - the request needs a protected file, a second branch, a new library, or deleting someone's code;
 - a pull conflicts in a non-obvious way;
 - telemetry contradicts what they observed and you can't explain it;
-- the change would affect competition behaviour right before an event.
+- the change would affect competition behaviour right before an event;
+- the same build, check, deploy or robot test has failed **3 times** (show what was tried, the
+  log evidence and the likely cause; don't guess a fourth time);
+- the commit gate blocks a commit or push (fix the cause; never look for a way around it).

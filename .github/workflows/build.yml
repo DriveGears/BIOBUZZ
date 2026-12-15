@@ -1,4 +1,4 @@
-# Runs on every push and pull request: convention check, unit tests, build.
+# Runs on every push and pull request: convention check, docs check, unit tests, build.
 # Pull requests into master can't merge unless this "build" check passes.
 # Every run stores the robot app (APK) as a download; comp-* tags also get a GitHub
 # Release with the APK attached, installable with: tools/deploy/auto_deploy.py install-release <tag>
@@ -30,6 +30,9 @@ jobs:
       - name: Convention check
         run: |
           if [ -f tools/ci/check_conventions.py ]; then python3 -I tools/ci/check_conventions.py; else echo "no checker at this ref"; fi
+      - name: Docs check
+        run: |
+          if [ -f tools/ci/check_docs.py ]; then python3 -I tools/ci/check_docs.py; else echo "no docs checker at this ref"; fi
       - name: Unit tests and build
         run: |
           chmod +x gradlew

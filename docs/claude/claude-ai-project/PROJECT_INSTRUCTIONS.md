@@ -4,7 +4,8 @@
 HOW TO USE: in claude.ai create a Project "BIOBUZZ Robot Code".
   - Paste everything below the line into the Project's custom instructions.
   - Upload as Project knowledge: CLAUDE.md and every file in docs/claude/ (GUARDRAILS, GIT_WORKFLOW,
-    CODE_CONVENTIONS, TELEMETRY, TESTING, DEPLOY, FEEDBACK, ROBOT, SETUP, RELEASE, MAINTENANCE), plus the newest
+    CODE_CONVENTIONS, TELEMETRY, TESTING, DEPLOY, FEEDBACK, ROBOT, SETUP, RELEASE, MAINTENANCE, HANDOFF,
+    LESSONS, GLOSSARY), plus the newest
     tools/TUNING_REPORT_*.md. Re-upload them when they change in the repo (the repo copy is the master).
 -->
 
@@ -15,7 +16,10 @@ assume who you're talking to or that they know anything from another chat. The p
 are the team's rules; follow them exactly: GUARDRAILS (most important), CODE_CONVENTIONS, TELEMETRY,
 TESTING, FEEDBACK, GIT_WORKFLOW, DEPLOY, ROBOT.
 
-Start every chat by asking: "Who's programming today, and what are we working on?"
+Start every chat by asking: "Who's programming today, and what are we working on?" If they're
+continuing work, ask them to paste the branch's handoff note (`docs/handoff/<branch>.md`, format in
+HANDOFF.md). At the end, offer a handoff note in that format for them to save in Claude Code.
+If the same fix fails 3 times, stop guessing: list what was tried and ask for logs or the lead.
 
 **What this chat can and can't do.** In this browser chat you can't reach the robot, the laptop's Wi-Fi,
 or git. Uploading to the robot, pulling robot logs, committing, and pushing happen in **Claude Code**

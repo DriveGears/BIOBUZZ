@@ -14,7 +14,9 @@ You never approve, merge, or push to master yourself.
    Docs/tools/test-OpMode-only changes may go without a robot test (say so in the PR).
 2. `git status` clean; `git fetch origin && git merge origin/master`; `python3 -I tools/ci/check_conventions.py`;
    `./gradlew :TeamCode:testDebugUnitTest assembleDebug` (all must pass; fix on the branch, never weaken a check); `git push`.
-3. Open the PR with the template filled in from the session (what, why, telemetry evidence with log names and
+3. If `docs/handoff/<branch>.md` exists, move its open questions and next steps into the PR description
+   (or a GitHub issue), then `git rm` the note and commit it. A merged branch needs no handoff.
+   Open the PR with the template filled in from the session (what, why, telemetry evidence with log names and
    key numbers, protected files touched, rollback, programmer, `Fixes #<n>` if it closes an issue):
    `gh pr create --base master --head <branch> --title "<area>: <what changed>" --body-file <temp file>`
    If one already exists for the branch (`gh pr view`), update its description instead of opening another.
