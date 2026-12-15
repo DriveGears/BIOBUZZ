@@ -16,7 +16,17 @@ on master, re-upload those files to the claude.ai Project knowledge (and re-past
 `docs/claude/claude-ai-project/PROJECT_INSTRUCTIONS.md` if it changed). PRs that touch them
 have a checklist item reminding the lead.
 
+## Admin bypass ("Merge without waiting for requirements")
+Admins (nikitaartsim, Kayla0129) can merge without approval, and that also skips the build
+check. Use it only when the build check has passed and no second reviewer is available, and
+never for competition code without an `OK` evidence line. GitHub records who bypassed.
+
+## Exports (claude.ai Project files, review bundle)
+After rule changes merge, run `bash tools/claude/export_for_review.sh` (default output: Desktop).
+
 ## Weekly
+- Once the shared account exists: check its usage page. If a week runs high, look at which
+  sessions caused it and add a lesson (LESSONS.md) or a gate rule.
 - Read the "Stale branches report" issue (updated every Monday by GitHub Actions); finish,
   merge or delete branches with their owners.
 - Read `docs/claude/LESSONS.md`: promote any lesson seen twice to a check, test or rule

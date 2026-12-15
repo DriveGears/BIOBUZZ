@@ -37,5 +37,8 @@ Claude adds a line (in the same branch as the work) when:
 | 2026-12-15 | First deploy came from a folder that wasn't the git repo | Only deploy committed, pushed code from the repo | Deploy tool guard (automatic) |
 | 2026-12-15 | Session start read a 4,284-line tuning report, mostly a pasted copy of the source code | Reports reference commits and log files, never paste them; sessions read only the top | Docs-check budget + tool gate (automatic) |
 | 2026-12-15 | `git branch -d` always refuses after a squash merge, and `-D` is blocked | Clean up with a script that checks the merged PR | `tools/claude/cleanup_merged.py` |
+| 2026-12-15 | Process review: all merged PRs so far used the admin bypass with no second review | The human layer only works if it's used; bypass rules written down | MAINTENANCE.md policy; second reviewer = lead decision |
+| 2026-12-15 | Process review: protected-path lists in GUARDRAILS, settings.json and CODEOWNERS had drifted apart | Pin the lists the checks rely on | `protected_values.json` → `claude_safeguards` (automatic) |
+| 2026-12-15 | Process review: the hooks could be switched off locally, and non-Claude commits skipped the checks | Every layer needs a backstop at the next layer | gate blocks switch-offs; git pre-commit hook; CI verifies the settings (automatic) |
 | 2026-12-15 | New checks: first draft of the competition OpMode list included 4 commented-out autos | Generate pinned lists from the same parser the check uses, and run the check right away | Rule in this file |
 | 2026-12-15 | Convention checker missed OpModes with `(` in their name | Each new check must be tested on a deliberate bad example | Rule in this file + CODE_CONVENTIONS |

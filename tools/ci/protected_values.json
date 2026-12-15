@@ -30,6 +30,24 @@
       "name": "MAX_RPM",
       "value": "3700.0",
       "why": "shooter speed cap for the flywheel and motor"
+    },
+    {
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/turretSubsystem.java",
+      "name": "NEAR_TARGET_STALL_WINDOW_TICKS",
+      "value": "8.0",
+      "why": "stall guard: how close to target counts as possibly stalled"
+    },
+    {
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/turretSubsystem.java",
+      "name": "NEAR_TARGET_STALL_MAX_VELOCITY_TPS",
+      "value": "3.0",
+      "why": "stall guard: below this speed the motor counts as stalled (0 would switch the guard off)"
+    },
+    {
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/turretSubsystem.java",
+      "name": "NEAR_TARGET_STALL_RETRY_DELTA_TICKS",
+      "value": "3.0",
+      "why": "stall guard: how far the target must move before pushing again"
     }
   ],
   "device_names": {
@@ -82,5 +100,71 @@
     ],
     "why": "SDK and library versions must match the Control Hub firmware and each other"
   },
-  "min_unit_tests": 18
+  "min_unit_tests": 18,
+  "claude_safeguards": {
+    "why": "the AI safeguards themselves: the hooks that run the tool gate and session start, and the permission rules that stop pushes to master, history rewrites, and switching the safeguards off",
+    "hook_events": {
+      "SessionStart": "session_start.sh",
+      "PreToolUse": "tool_gate.py"
+    },
+    "gate_matcher_tools": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit"
+    ],
+    "required_deny": [
+      "Bash(git push origin master:*)",
+      "Bash(git push origin main:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push --force-with-lease:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git rebase:*)",
+      "Bash(git pull --rebase:*)",
+      "Bash(git commit --amend:*)",
+      "Bash(git filter-branch:*)",
+      "Bash(gh pr merge:*)",
+      "Bash(gh api:*)",
+      "Bash(git commit --no-verify:*)",
+      "Bash(git push --no-verify:*)",
+      "Edit(.claude/settings.local.json)",
+      "Write(.claude/settings.local.json)",
+      "Bash(git config core.hooksPath:*)",
+      "Bash(git config --unset core.hooksPath:*)"
+    ],
+    "required_ask": [
+      "Edit(**/teamcode/hardware/**)",
+      "Write(**/teamcode/hardware/**)",
+      "Edit(**/teamcode/PedroPathing/**)",
+      "Write(**/teamcode/PedroPathing/**)",
+      "Edit(**/subsystems/FlightRecorder.java)",
+      "Edit(**/competitionAutoOp/**)",
+      "Write(**/competitionAutoOp/**)",
+      "Edit(**/*.gradle)",
+      "Edit(FtcRobotController/**)",
+      "Edit(CLAUDE.md)",
+      "Edit(docs/claude/**)",
+      "Write(docs/claude/**)",
+      "Edit(.claude/**)",
+      "Write(.claude/**)",
+      "Edit(tools/deploy/**)",
+      "Write(tools/deploy/**)",
+      "Edit(tools/ci/**)",
+      "Write(tools/ci/**)",
+      "Edit(.github/**)",
+      "Write(.github/**)",
+      "Edit(**/src/test/**)",
+      "Edit(tools/claude/**)",
+      "Write(tools/claude/**)",
+      "Edit(docs/decisions/0*)",
+      "Edit(**/competitionTeleOp/**)",
+      "Write(**/competitionTeleOp/**)",
+      "Write(**/subsystems/FlightRecorder.java)",
+      "Write(**/src/test/**)",
+      "Write(**/*.gradle)",
+      "Write(CLAUDE.md)",
+      "Edit(tools/githooks/**)",
+      "Write(tools/githooks/**)"
+    ]
+  }
 }

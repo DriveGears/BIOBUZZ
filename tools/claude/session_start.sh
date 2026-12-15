@@ -5,6 +5,8 @@
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
 echo '== BIOBUZZ session start: read CLAUDE.md and docs/claude/GUARDRAILS.md, then ask who is programming. Work on their own <name>/<topic> branch; master changes only via a lead-approved pull request. =='
 git fetch -q --prune origin 2>/dev/null
+# Make sure every commit on this laptop runs the team checks (also Android Studio / terminal commits).
+[ "$(git config core.hooksPath)" = "tools/githooks" ] || git config core.hooksPath tools/githooks
 git status -sb | head -15
 echo '-- open student branches (newest first):'
 git for-each-ref --sort=-committerdate refs/remotes/origin \

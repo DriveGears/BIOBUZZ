@@ -10,7 +10,9 @@ master is protected: only a pull request approved by the lead (`approver` in
 You never approve, merge, or push to master yourself.
 
 1. Check readiness. Competition code (TeleOp/autos/subsystem defaults) needs robot-test evidence:
-   a log in `logs/hub/` and the numbers. If it hasn't been tested, say so and plan the test (`robot-test`) first.
+   a log in `logs/hub/` and the numbers. Verify it: `python3 -I tools/log_summary.py --evidence <run>`
+   must print `OK` (the log was made by a clean commit on this branch). A `NO` run is not evidence:
+   upload the committed code and retest. Paste the `OK` lines into the PR. If it hasn't been tested, say so and plan the test (`robot-test`) first.
    Docs/tools/test-OpMode-only changes may go without a robot test (say so in the PR).
 2. `git status` clean; `git fetch origin && git merge origin/master`; `python3 -I tools/ci/check_conventions.py`;
    `./gradlew -q :TeamCode:testDebugUnitTest assembleDebug` (all must pass; fix on the branch, never weaken a check); `git push`.
