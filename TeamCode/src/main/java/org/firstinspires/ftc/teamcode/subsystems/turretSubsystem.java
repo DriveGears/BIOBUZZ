@@ -39,6 +39,14 @@ public class turretSubsystem {
 
     // ========================= CALIBRATION =========================
 
+    /**
+     * Launch-angle compensation: extra degrees of aim per degree the turret is turned
+     * from robot-forward, pushed outward and mirrored left/right. Corner shots landed on
+     * the inside (turned left -> hit right) as the turret under-rotates at large angles.
+     * Raise if corner shots land inside, lower if outside; 0 = off. Step 0.005.
+     * (Was AIM_ANGLE_SCALE; this = scale - 1.)
+     */
+    public static double LAUNCH_ANGLE_FUDGE_FACTOR = 0.01;
     /** Constant trim, deg; positive moves the aim toward increasing turret ticks. */
     public static double AIM_OFFSET_DEG = 0.0;
 
@@ -405,9 +413,17 @@ public class turretSubsystem {
         aimReady = false;
     }
 
-    /** Launch-angle compensation (LaunchAngleCompensator) plus the constant trim. */
+    /**
+     * Launch-angle compensation plus the constant trim. The compensation grows to
+     * +/-90 deg, then tapers to zero behind the robot so a bearing and its +/-360
+     * equivalent always get the same aim.
+     */
     private double calibratedAimBearingDeg(double rawBearingDeg) {
-        return LaunchAngleCompensator.compensate(rawBearingDeg) + getTotalAimOffsetDeg();
+        double wrapped = wrapDeg(rawBearingDeg);
+        double angleFromForwardDeg = Math.copySign(
+                Math.min(Math.abs(wrapped), 180.0 - Math.abs(wrapped)), wrapped);
+        return rawBearingDeg + LAUNCH_ANGLE_FUDGE_FACTOR * angleFromForwardDeg
+                + getTotalAimOffsetDeg();
     }
 
     // ========================= ODOMETRY =========================
@@ -880,7 +896,7 @@ public class turretSubsystem {
         m.put("turret.TICKS_PER_DEGREE", String.valueOf(TICKS_PER_DEGREE));
         m.put("turret.MIN_TURRET_TICKS", String.valueOf(MIN_TURRET_TICKS));
         m.put("turret.MAX_TURRET_TICKS", String.valueOf(MAX_TURRET_TICKS));
-        m.put("turret.LAUNCH_ANGLE_FUDGE_FACTOR", String.valueOf(LaunchAngleCompensator.FUDGE_FACTOR));
+        m.put("turret.LAUNCH_ANGLE_FUDGE_FACTOR", String.valueOf(LAUNCH_ANGLE_FUDGE_FACTOR));
         m.put("turret.AIM_OFFSET_DEG", String.valueOf(AIM_OFFSET_DEG));
         m.put("turret.POSITION_KP", String.valueOf(POSITION_KP));
         m.put("turret.VELOCITY_KD", String.valueOf(VELOCITY_KD));

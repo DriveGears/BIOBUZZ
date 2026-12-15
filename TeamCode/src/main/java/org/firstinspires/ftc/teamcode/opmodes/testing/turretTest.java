@@ -7,7 +7,6 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.teamcode.hardware.Hardware;
 import org.firstinspires.ftc.teamcode.hardware.OdometryConfig;
 import org.firstinspires.ftc.teamcode.subsystems.FlightRecorder;
-import org.firstinspires.ftc.teamcode.subsystems.LaunchAngleCompensator;
 import org.firstinspires.ftc.teamcode.subsystems.shooterSubsystem;
 import org.firstinspires.ftc.teamcode.subsystems.turretSubsystem;
 import org.firstinspires.ftc.teamcode.subsystems.visionSubsystem;
@@ -24,7 +23,7 @@ public class turretTest extends LinearOpMode {
     private enum AimCalibration {
         FINAL_AIM_OFFSET_DEG("AIM_OFFSET_DEG", "deg", 0.10,
                 "Final left/right trim applied to every shot"),
-        LAUNCH_ANGLE_FUDGE_FACTOR("LaunchAngleCompensator.FUDGE_FACTOR", "x", 0.005,
+        LAUNCH_ANGLE_FUDGE_FACTOR("LAUNCH_ANGLE_FUDGE_FACTOR", "x", 0.005,
                 "Raise if corner shots land inside (turned left -> hits right)"),
         CAMERA_HEIGHT_IN("CAMERA_HEIGHT_IN", "in", 0.10,
                 "Measured Limelight lens height from the floor"),
@@ -379,7 +378,7 @@ public class turretTest extends LinearOpMode {
             turretSubsystem turret, AimCalibration calibration) {
         switch (calibration) {
             case FINAL_AIM_OFFSET_DEG: return turret.getTotalAimOffsetDeg();
-            case LAUNCH_ANGLE_FUDGE_FACTOR: return LaunchAngleCompensator.FUDGE_FACTOR;
+            case LAUNCH_ANGLE_FUDGE_FACTOR: return turretSubsystem.LAUNCH_ANGLE_FUDGE_FACTOR;
             case CAMERA_HEIGHT_IN: return visionSubsystem.CAMERA_HEIGHT_IN;
             case CAMERA_UP_ANGLE_DEG: return visionSubsystem.CAMERA_UP_ANGLE_DEG;
             case DEFAULT_TAG_HEIGHT_IN: return visionSubsystem.DEFAULT_TAG_HEIGHT_IN;
@@ -396,7 +395,7 @@ public class turretTest extends LinearOpMode {
                 turret.setRuntimeAimTrimDeg(clamp(value - turretSubsystem.AIM_OFFSET_DEG, -15, 15));
                 break;
             case LAUNCH_ANGLE_FUDGE_FACTOR:
-                LaunchAngleCompensator.FUDGE_FACTOR = clamp(value, -0.50, 0.50);
+                turretSubsystem.LAUNCH_ANGLE_FUDGE_FACTOR = clamp(value, -0.50, 0.50);
                 break;
             case CAMERA_HEIGHT_IN:
                 visionSubsystem.CAMERA_HEIGHT_IN = clamp(value, 1, 40);
