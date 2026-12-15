@@ -47,7 +47,9 @@
       "Bash(python3 -I tools/log_summary.py:*)",
       "Bash(python3 -I tools/claude/cleanup_merged.py:*)",
       "Bash(git grep:*)",
-      "Bash(python3 -I tools/claude/code_map.py:*)"
+      "Bash(python3 -I tools/claude/code_map.py:*)",
+      "Bash(python3 -I tools/log_summary.py --evidence:*)",
+      "Bash(bash tools/claude/export_for_review.sh:*)"
     ],
     "ask": [
       "Edit(**/teamcode/hardware/**)",
@@ -55,7 +57,6 @@
       "Edit(**/teamcode/PedroPathing/**)",
       "Write(**/teamcode/PedroPathing/**)",
       "Edit(**/subsystems/FlightRecorder.java)",
-      "Edit(**/competitionTeleOp/biobuzzTeleop.java)",
       "Edit(**/competitionAutoOp/**)",
       "Write(**/competitionAutoOp/**)",
       "Edit(**/*.gradle)",
@@ -84,7 +85,15 @@
       "Edit(**/src/test/**)",
       "Edit(tools/claude/**)",
       "Write(tools/claude/**)",
-      "Edit(docs/decisions/0*)"
+      "Edit(docs/decisions/0*)",
+      "Edit(**/competitionTeleOp/**)",
+      "Write(**/competitionTeleOp/**)",
+      "Write(**/subsystems/FlightRecorder.java)",
+      "Write(**/src/test/**)",
+      "Write(**/*.gradle)",
+      "Write(CLAUDE.md)",
+      "Edit(tools/githooks/**)",
+      "Write(tools/githooks/**)"
     ],
     "deny": [
       "Bash(git push origin master:*)",
@@ -126,7 +135,11 @@
       "Read(**/build/**)",
       "Read(**/*.apk)",
       "Read(.gradle/**)",
-      "Read(FtcRobotController/**)"
+      "Read(FtcRobotController/**)",
+      "Edit(.claude/settings.local.json)",
+      "Write(.claude/settings.local.json)",
+      "Bash(git config core.hooksPath:*)",
+      "Bash(git config --unset core.hooksPath:*)"
     ]
   },
   "hooks": {

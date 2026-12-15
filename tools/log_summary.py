@@ -7,6 +7,8 @@
       --rows 30                 also print a downsampled table (max 60 rows) of the chosen columns
       --events [text]           print the run's events (optionally only lines containing text)
       --config                  print the run's _config.txt
+  python3 -I tools/log_summary.py --evidence <run stamp or loop.csv> [...]   check a run can count
+      as robot-test evidence for this branch: its code version must be a clean commit on this branch.
   python3 -I tools/log_summary.py --list [folder]   index of all runs, newest first: OpMode,
       duration, rows, code version, tune tag, warnings. Pick the run that matches the test
       (time + OpMode + code version), not just the newest.
@@ -73,12 +75,7 @@ def list_runs(folder):
                 rows += 1
                 last = line
         secs = num(last.split(",")[0]) / 1000.0 if last else 0.0
-        cfg = {}
-        if os.path.exists(stem + "_config.txt"):
-            for line in open(stem + "_config.txt", errors="replace"):
-                k, sep, v = line.partition("=")
-                if sep:
-                    cfg[k.strip()] = v.strip()
+        cfg = read_config(stem)
         code = cfg.get("build.branch", "")
         if cfg.get("build.commit"):
             code = (code + "@" if code else "") + cfg["build.commit"] + ("+local" if cfg.get("build.dirty") == "true" else "")
@@ -98,7 +95,44 @@ def list_runs(folder):
         print("... %d older runs" % (len(files) - 40))
 
 
+def read_config(stem):
+    cfg = {}
+    if os.path.exists(stem + "_config.txt"):
+        for line in open(stem + "_config.txt", errors="replace"):
+            k, sep, v = line.partition("=")
+            if sep:
+                cfg[k.strip()] = v.strip()
+    return cfg
+
+
+def evidence(runs):
+    """Print one line per run for the pull request; exit 1 if any run can't count as evidence."""
+    import subprocess
+    bad = 0
+    for run in runs:
+        path = run if run.endswith("_loop.csv") else (glob.glob(os.path.join("logs", "hub", "**", run + "*_loop.csv"), recursive=True) or [run])[0]
+        stem = path[:-len("_loop.csv")] if path.endswith("_loop.csv") else path
+        if not os.path.exists(path):
+            print("NO   %s: log not found (python3 tools/deploy/auto_deploy.py logs)" % run); bad += 1; continue
+        cfg = read_config(stem)
+        commit, branch, dirty = cfg.get("build.commit"), cfg.get("build.branch", "?"), cfg.get("build.dirty")
+        name = os.path.basename(stem)
+        if not commit:
+            print("NO   %s: no code version recorded (made before version stamping); can't prove which code ran" % name); bad += 1; continue
+        if dirty == "true":
+            print("NO   %s: built from uncommitted changes (%s@%s+local); the PR's code isn't what ran" % (name, branch, commit)); bad += 1; continue
+        on = subprocess.run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], capture_output=True).returncode == 0
+        later = subprocess.run(["git", "rev-list", "--count", commit + "..HEAD", "--", "TeamCode"], capture_output=True, text=True).stdout.strip()
+        if not on:
+            print("NO   %s: ran %s@%s, which is not in this branch's history" % (name, branch, commit)); bad += 1; continue
+        note = "" if later in ("", "0") else " (note: %s robot-code commit(s) since; retest if they change behaviour)" % later
+        print("OK   %s: ran %s@%s, a clean commit on this branch%s" % (name, branch, commit, note))
+    return 1 if bad else 0
+
+
 def main():
+    if "--evidence" in sys.argv:
+        return evidence([a for a in sys.argv[1:] if a != "--evidence"])
     if "--list" in sys.argv:
         rest = [a for a in sys.argv[1:] if a != "--list"]
         return list_runs(rest[0] if rest else "logs/hub")
@@ -175,4 +209,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

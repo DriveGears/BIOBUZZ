@@ -167,12 +167,40 @@ def check_protected():
             added = sorted(set(lines) - set(dep["lines"])); removed = sorted(set(dep["lines"]) - set(lines))
             found.append(("protected-dependency", dep["file"], f"libraries changed (added {added}, removed {removed}); {dep['why']}. {how}"))
 
+    cs = spec.get("claude_safeguards")
+    sp = REPO / ".claude" / "settings.json"
+    if cs and sp.exists():
+        try:
+            st = json.loads(sp.read_text())
+        except ValueError as e:
+            st = {}
+            found.append(("protected-safeguards", ".claude/settings.json", f"not valid JSON ({e}); Claude Code would ignore every rule in it"))
+        hooks = st.get("hooks", {})
+        for event, script in cs["hook_events"].items():
+            cmds = [h.get("command", "") for g in hooks.get(event, []) for h in g.get("hooks", [])]
+            if not any(script in c for c in cmds):
+                found.append(("protected-safeguards", ".claude/settings.json", f"the {event} hook running {script} is missing ({cs['why']}). {how}"))
+        matchers = " ".join(g.get("matcher", "") for g in hooks.get("PreToolUse", []))
+        for tool in cs["gate_matcher_tools"]:
+            if not re.search(rf"\b{tool}\b", matchers):
+                found.append(("protected-safeguards", ".claude/settings.json", f"the tool gate no longer checks {tool} actions. {how}"))
+        perms = st.get("permissions", {})
+        for kind in ("deny", "ask"):
+            missing = [e for e in cs.get("required_" + kind, []) if e not in perms.get(kind, [])]
+            if missing:
+                found.append(("protected-safeguards", ".claude/settings.json", f"{len(missing)} required '{kind}' rule(s) removed: {missing[:4]}. {how}"))
+        if st.get("disableAllHooks"):
+            found.append(("protected-safeguards", ".claude/settings.json", "disableAllHooks switches every safeguard off."))
+
     n_tests = 0
     for f in TESTS.rglob("*.java"):
         code = strip_comments(f.read_text(encoding="utf-8", errors="replace"))
         n_tests += len(re.findall(r"@Test\b", code))
         if re.search(r"@Ignore\b|\bAssume\s*\.", code):
             found.append(("protected-tests", rel(f), "tests are switched off (@Ignore/Assume). Fix the code or the test, never silence it."))
+    if n_tests > spec.get("min_unit_tests", 0):
+        print(f"note: {n_tests} unit tests now; raise min_unit_tests in tools/ci/protected_values.json to {n_tests} "
+              "in this PR so they can't be quietly removed later")
     if n_tests < spec.get("min_unit_tests", 0):
         found.append(("protected-tests", "TeamCode/src/test", f"only {n_tests} unit tests, minimum {spec['min_unit_tests']}; tests were deleted. Restore them. {how}"))
     return found

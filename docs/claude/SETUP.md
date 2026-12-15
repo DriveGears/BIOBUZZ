@@ -26,3 +26,7 @@ Needed once per laptop. Run `python3 tools/deploy/auto_deploy.py check` first; i
 
 Platform notes: macOS fully supported (built-in Wi-Fi via `networksetup`). Windows uses saved
 Wi-Fi profiles via `netsh` (step 6 is required). Linux uses NetworkManager (`nmcli`).
+
+**Git checks on every commit.** The Claude session-start hook sets `git config core.hooksPath tools/githooks`,
+so every commit on that laptop (Claude, Android Studio or terminal) runs the convention and docs checks.
+On a laptop that never runs Claude Code, run that command once.

@@ -4,7 +4,8 @@
 ## Why
 <!-- The problem, with the robot log or observation that showed it -->
 
-## Robot test evidence (telemetry)
+## Robot test evidence
+<!-- Paste the output of: python3 -I tools/log_summary.py --evidence <run>  (every line must say OK) --> (telemetry)
 <!-- Log file(s) from logs/hub/, duration, key numbers. "Not robot-tested" if none; it won't be approved for competition code without this. -->
 
 ## Protected files touched?

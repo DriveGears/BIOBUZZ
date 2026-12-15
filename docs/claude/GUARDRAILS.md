@@ -38,9 +38,12 @@ at all. Each of those is lost work or a bug waiting to happen.
 
 ## 3. Protected areas — ask before changing
 
-These affect the whole robot. Changing them needs explicit confirmation from the programmer
-that the team lead agreed. Write in the commit body: `Protected file change approved by: <name>`.
-Claude Code also shows a permission prompt for edits to these paths (`.claude/settings.json`).
+These affect the whole robot. Before changing one, confirm with the programmer that the lead
+agreed, and note it in the commit body (`Protected file change agreed with: <name>`).
+Be honest about what each layer does: the Claude Code permission prompt for these paths is
+answered by the programmer, so it's a speed bump. **The real approval is the lead's review on
+GitHub.** Every pull request shows a "Protected changes" summary listing these files, and the
+safety values, the AI safeguard settings and the checks are pinned in `tools/ci/protected_values.json`.
 
 | Path | Why |
 |---|---|
@@ -58,6 +61,18 @@ safe way to experiment; copy into competition defaults only after a passing test
 
 Never remove or loosen soft limits, stall guards, current/voltage protections, or timeouts
 unless the programmer asks explicitly and understands the risk.
+
+### How strong each layer is
+
+| Layer | Who can get past it | Role |
+|---|---|---|
+| Written rules (CLAUDE.md, docs) | Claude can misread them | guidance |
+| Laptop: tool gate, permissions, git pre-commit hook | someone determined, on their own laptop | catches mistakes early, with explanations |
+| GitHub build check (incl. pinned values + safeguard settings) | nobody, except an admin bypass | the lock |
+| Lead approval (CODEOWNERS) | nobody, except an admin bypass | the human judgement |
+
+Never help switch a layer off (`disableAllHooks`, `settings.local.json` overrides, skipping
+permissions, changing `core.hooksPath`, `--no-verify`). The gate blocks these; explain instead.
 
 ## 4. Nothing gets committed that doesn't build (and the checks stay honest)
 

@@ -134,9 +134,17 @@ MAX_COMMIT_FILES = 8
 REWRITE_LINES = 150        # existing source files longer than this are edited, never rewritten
 
 
+SWITCH_OFF = ("disableAllHooks", "dangerously-skip-permissions", "bypassPermissions",
+              "settings.local.json", "core.hooksPath")
+
+
 def check_write(tool, inp, root):
     path = inp.get("file_path") or ""
     rel = rel_to(path, root).replace(os.sep, "/")
+    text = (inp.get("content") or "") + (inp.get("new_string") or "")
+    if rel.endswith("settings.local.json") or "disableAllHooks" in text or "bypassPermissions" in text:
+        block("that would switch off the team's safeguards for this laptop. They protect everyone's "
+              "code; if one is getting in the way, explain why to the lead instead.")
     if rel.endswith((".kt", ".kts")) and rel.startswith("TeamCode/"):
         block("the team's code is Java. Write it in Java (docs/claude/CODE_CONVENTIONS.md).")
     if tool == "Write" and rel.endswith(".java") and os.path.isfile(path):
@@ -183,6 +191,9 @@ def current_branch(root):
 
 
 def check(cmd, root):
+    if any(k in cmd for k in SWITCH_OFF) and not re.match(r"^\s*(git (log|show|diff|grep)|grep|cat|head|python3 -I tools/)", cmd):
+        block("that command would change or bypass the team's safeguards (hooks, permissions, git "
+              "hooks). If one is getting in the way, explain why to the lead instead.")
     bare = strip_quoted(cmd)
     piped = re.search(r"(?<!\|)\|(?!\|)", bare) is not None   # output goes into head/grep/tail...
     # Split chained commands (&&, ||, ;, |) and look at each git commit/push.
