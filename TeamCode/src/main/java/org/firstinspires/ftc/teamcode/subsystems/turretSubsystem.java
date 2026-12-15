@@ -2,8 +2,6 @@ package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.acmerobotics.dashboard.config.Config;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
-import com.qualcomm.hardware.limelightvision.LLResult;
-import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -14,14 +12,13 @@ import org.firstinspires.ftc.teamcode.hardware.Hardware;
 import org.firstinspires.ftc.teamcode.hardware.OdometryConfig;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Deque;
-import java.util.List;
 import java.util.Locale;
 
 /**
- * Turret auto-aim: Limelight AprilTags aim at our alliance's upward CELL; when the
- * tags drop out, a remembered field point is tracked with Pinpoint odometry.
+ * Turret auto-aim: visionSubsystem finds our alliance's upward CELL; this class turns
+ * that into a turret setpoint (with capture-time latency compensation) and, when the
+ * tags drop out, tracks a remembered field point with Pinpoint odometry.
  *
  * Simplified in clean-v34 from clean-v33 (75accbe). Removed because they were
  * either configured to do nothing or not worth their complexity: bank aim,
@@ -35,18 +32,10 @@ public class turretSubsystem {
     /** Shown in telemetry and every log config so a run can be matched to its code. */
     public static final String TUNE_VERSION = "clean-v34-simplified-aim";
 
-    public static final int APRILTAG_PIPELINE = 1;
-
     public enum Alliance { RED, BLUE }
 
     /** The one source currently commanding the turret. */
     public enum TrackingState { MANUAL, VISION, ODOMETRY, HOLD, FAULT }
-
-    /** First AprilTag ID in each four-tag CELL cluster. */
-    public static final int RED_SCORING_CLUSTER_FIRST_ID = 30;
-    public static final int RED_AUDIENCE_CLUSTER_FIRST_ID = 34;
-    public static final int BLUE_AUDIENCE_CLUSTER_FIRST_ID = 38;
-    public static final int BLUE_SCORING_CLUSTER_FIRST_ID = 42;
 
     // ========================= CALIBRATION =========================
 
@@ -64,17 +53,6 @@ public class turretSubsystem {
     public static final int HARD_LIMIT_OVERRUN_TICKS = 25;
     public static final double MAX_TURRET_POWER = 0.90;
     private static final double TICKS_PER_REVOLUTION = 360.0 * TICKS_PER_DEGREE;
-
-    /** Limelight geometry; pitch is positive UP from horizontal. */
-    public static double CAMERA_HEIGHT_IN = 15.0;
-    public static double DEFAULT_TAG_HEIGHT_IN = 50.9;
-    public static double CAMERA_UP_ANGLE_DEG = 35;
-
-    /** Official BIOBUZZ tag X offsets from the CELL opening, ordered by increasing tag ID. */
-    private static final double[] CLUSTER_TAG_X_OFFSETS_IN = {-6.50, -2.75, 2.75, 6.50};
-    /** Official SDK offsets: the opening is this far toward the robot from, and above, the tags. */
-    private static final double AIM_POINT_FORWARD_OF_TAGS_IN = 7.1874;
-    private static final double AIM_POINT_ABOVE_TAGS_IN = 5.622;
 
     // ========================= MOTOR CONTROL =========================
 
@@ -100,23 +78,8 @@ public class turretSubsystem {
     /** Odometry may keep aiming longer, but "ready" needs a stable camera lock this recent. */
     public static double VISUAL_READY_MAX_AGE_MS = 250.0;
 
-    // ========================= VISION =========================
+    // ========================= LATENCY COMPENSATION =========================
 
-    private static final long MAX_RESULT_AGE_MS = 120;
-    /** Longer than this without the target = old range/depth no longer applies. */
-    private static final long HOLD_AFTER_TARGET_LOSS_MS = 350;
-    private static final double MIN_ELEVATION_DEG = 2.0;
-    /** About the 204 in field diagonal plus margin. */
-    private static final double MAX_DISTANCE_IN = 230.0;
-    /** Range for the shooter RPM table. */
-    private static final double DISTANCE_FILTER_ALPHA = 0.25;
-    /** Ty depth is noisy; filter the copy used for left/right aim harder while still. */
-    private static final double AIM_DEPTH_FILTER_ALPHA_STILL = 0.12;
-    private static final double AIM_DEPTH_FILTER_ALPHA_MOVING = 0.65;
-    private static final double AIM_DEPTH_RESEED_DELTA_IN = 36.0;
-    /** A single wrong frame must not switch which CELL we shoot at. */
-    private static final int CLUSTER_SWITCH_CONFIRM_FRAMES = 3;
-    private static final double EXTRA_LATENCY_MS = 10.0;
     private static final double ENCODER_HISTORY_MS = 400.0;
 
     // ========================= ODOMETRY FALLBACK =========================
@@ -159,39 +122,16 @@ public class turretSubsystem {
     private final ElapsedTime clock = new ElapsedTime();
     private final Deque<double[]> encoderHistory = new ArrayDeque<>();
     private final Deque<double[]> poseHistory = new ArrayDeque<>();
+    private final visionSubsystem vision;
     private FlightRecorder rec;
 
-    private Alliance alliance = Alliance.BLUE;
     private boolean autoAimEnabled;
     private double manualPower;
     private double runtimeAimTrimDeg;
     private TrackingState trackingState = TrackingState.MANUAL;
     private String trackingStateReason = "manual control";
 
-    // vision
-    private int reportedVisionPipeline = -1;
-    private boolean visionPipelineReady;
-    private final boolean pipelineSwitchAccepted;
-    private double lastFrameTimestamp = Double.NaN;
-    private double lastFrameWallMs = -1;
-    private double frameIntervalMs;
-    private long framesTotal;
-    private boolean newFrameThisLoop;
-    private double lastLatencyMs;
-    private String visibleTagIds = "none";
-    private int selectedClusterFirstId = -1;
-    private int selectedTagId = -1;
-    private int visibleTagCount;
-    private double selectedClusterRollDeg = Double.NaN;
-    private int pendingClusterFirstId = -1;
-    private int pendingClusterFrames;
-    private boolean targetVisible;
-    private double lastTargetSeenMs = -1;
-    private double centerTxDeg;
-    private double aimDepthIn = Double.NaN;
-    private double rawDistanceIn = Double.NaN;
-    private double filteredDistanceIn;
-    private boolean distanceInitialized;
+    // vision solution in turret terms
     private double ticksAtCapture;
     private double robotTurnSinceCaptureDeg;
     private double lastRobotBearingDeg = Double.NaN;
@@ -261,9 +201,7 @@ public class turretSubsystem {
         turretMotor = robot.turret;
         turretMotor.setPower(0);
         clock.reset();
-        pipelineSwitchAccepted = robot.limelight.pipelineSwitch(APRILTAG_PIPELINE);
-        robot.limelight.setPollRateHz(100);
-        robot.limelight.start();
+        vision = new visionSubsystem(robot);
         writeIndicatorPosition(LED_MANUAL_POSITION);
     }
 
@@ -273,7 +211,7 @@ public class turretSubsystem {
         if (autoAimEnabled == enabled) return;
         autoAimEnabled = enabled;
         event("AUTOAIM " + (enabled ? "ON" : "OFF") + " ticks=" + lastTicks
-                + " visible=" + targetVisible);
+                + " visible=" + vision.hasTarget());
         targetTicksInitialized = false;
         blindSectorHoldTicks = Double.NaN;
         resetNearTargetStallSafety();
@@ -286,10 +224,8 @@ public class turretSubsystem {
     }
 
     public void setAlliance(Alliance alliance) {
-        if (alliance == null || this.alliance == alliance) return;
-        this.alliance = alliance;
-        selectedClusterFirstId = -1;
-        clearPendingCluster();
+        if (alliance == null || vision.getAlliance() == alliance) return;
+        vision.setAlliance(alliance);
         fieldTargetValid = false;
         resetTargetMeasurements();
     }
@@ -338,7 +274,7 @@ public class turretSubsystem {
         blindSectorHoldTicks = Double.NaN;
         resetNearTargetStallSafety();
         writeIndicatorPosition(LED_MANUAL_POSITION);
-        robot.limelight.stop();
+        vision.stop();
     }
 
     // ========================= LOOP =========================
@@ -364,7 +300,8 @@ public class turretSubsystem {
         updateOdometry(nowMs);
         long t1 = System.nanoTime();
         saveEncoderSample(nowMs, ticks);
-        updateVision(nowMs, ticks);
+        vision.update(nowMs, isRobotMoving());
+        updateVisionSetpoint(nowMs, ticks);
         updateFieldTargetBearing();
         updateTrackingState(nowMs);
         long t2 = System.nanoTime();
@@ -390,11 +327,11 @@ public class turretSubsystem {
             setState(TrackingState.FAULT, "encoder outside hard limit");
         } else if (!autoAimEnabled) {
             setState(TrackingState.MANUAL, "driver control");
-        } else if (targetVisible) {
+        } else if (vision.hasTarget()) {
             setState(TrackingState.VISION, "fresh target AprilTags");
-        } else if (pendingClusterFrames > 0) {
+        } else if (vision.isConfirmingClusterSwitch()) {
             setState(TrackingState.HOLD, "confirming upward CELL switch");
-        } else if (isBriefDropout(nowMs) && !isRobotMoving()) {
+        } else if (vision.isBriefDropout(nowMs) && !isRobotMoving()) {
             // One missed frame must not flip the command between vision and odometry.
             setState(TrackingState.HOLD, "brief vision dropout");
         } else if (Double.isFinite(fusTargetTicks)) {
@@ -410,77 +347,31 @@ public class turretSubsystem {
         trackingStateReason = reason;
     }
 
-    private boolean isBriefDropout(double nowMs) {
-        return lastTargetSeenMs >= 0 && nowMs - lastTargetSeenMs <= MAX_RESULT_AGE_MS;
-    }
+    // ========================= VISION SETPOINT =========================
 
-    // ========================= VISION =========================
+    public void refreshVisionPipeline() { vision.refreshVisionPipeline(); }
+    public String getVisionPipelineStatus() { return vision.getVisionPipelineStatus(); }
 
-    public void refreshVisionPipeline() {
-        if (!visionPipelineReady) checkVisionPipeline(robot.limelight.getLatestResult());
-    }
-
-    private void checkVisionPipeline(LLResult result) {
-        if (visionPipelineReady) return;
-        reportedVisionPipeline = result == null ? -1 : result.getPipelineIndex();
-        visionPipelineReady = result != null && result.getStaleness() >= 0
-                && result.getStaleness() < MAX_RESULT_AGE_MS
-                && reportedVisionPipeline == APRILTAG_PIPELINE;
-        if (visionPipelineReady) {
-            event("LIMELIGHT_PIPELINE_CONFIRMED pipeline=" + reportedVisionPipeline
-                    + " switchAccepted=" + pipelineSwitchAccepted);
+    /**
+     * Turns a new vision solution into a turret setpoint. Aims from the encoder and
+     * robot heading at the moment the frame was captured, so a moving turret or
+     * chassis does not over-correct from a stale image.
+     */
+    private void updateVisionSetpoint(double nowMs, int ticks) {
+        if (vision.didSwitchCluster()) {
+            event("CELL_SWITCH_FIELD_MEMORY " + (fieldTargetValid ? "PRESERVED" : "EMPTY"));
+            targetTicksInitialized = false;
+            resetTurretMeasurements();
         }
-    }
-
-    public String getVisionPipelineStatus() {
-        if (visionPipelineReady) return "OK: pipeline " + APRILTAG_PIPELINE + " (startup confirmed)";
-        return "WAITING: expected " + APRILTAG_PIPELINE + ", reported "
-                + (reportedVisionPipeline < 0 ? "unknown" : String.valueOf(reportedVisionPipeline))
-                + "; switch " + (pipelineSwitchAccepted ? "accepted; awaiting fresh frame"
-                : "FAILED; re-INIT to retry");
-    }
-
-    private void updateVision(double nowMs, int ticks) {
-        newFrameThisLoop = false;
-        LLResult result = robot.limelight.getLatestResult();
-        checkVisionPipeline(result);
-        boolean fresh = result != null && result.isValid()
-                && result.getStaleness() >= 0 && result.getStaleness() < MAX_RESULT_AGE_MS
-                && result.getPipelineIndex() == APRILTAG_PIPELINE;
-        if (!fresh) {
-            targetVisible = false;
-            visibleTagCount = 0;
-            stableAimFrames = 0;
-            visibleTagIds = "none";
-            return;
-        }
-        double frameTimestamp = result.getTimestamp();
-        if (frameTimestamp == lastFrameTimestamp) return;   // same frame: keep its solution
-        lastFrameTimestamp = frameTimestamp;
-        newFrameThisLoop = true;
-        framesTotal++;
-        if (lastFrameWallMs >= 0) frameIntervalMs = nowMs - lastFrameWallMs;
-        lastFrameWallMs = nowMs;
-
-        List<LLResultTypes.FiducialResult> tags = result.getFiducialResults();
-        updateVisibleTagText(tags);
-        List<LLResultTypes.FiducialResult> clusterTags = selectTargetClusterTags(tags);
-        visibleTagCount = clusterTags.size();
-        if (clusterTags.isEmpty() || !solveClusterAim(clusterTags, nowMs)) {
-            targetVisible = false;
+        if (!vision.hasTarget()) {
             stableAimFrames = 0;
             return;
         }
-        targetVisible = true;
-        lastTargetSeenMs = nowMs;
+        if (!vision.isNewTargetFrame()) return;   // same frame: keep its solution
 
-        // Aim from the encoder and robot heading at the moment the frame was captured,
-        // so a moving turret or chassis does not over-correct from a stale image.
-        lastLatencyMs = result.getStaleness() + result.getCaptureLatency()
-                + result.getTargetingLatency() + EXTRA_LATENCY_MS;
-        double captureMs = nowMs - lastLatencyMs;
+        double captureMs = nowMs - vision.getLatencyMs();
         ticksAtCapture = encoderTicksAt(captureMs);
-        double bearingAtCaptureDeg = centerTxDeg + ticksAtCapture / TICKS_PER_DEGREE;
+        double bearingAtCaptureDeg = vision.getCenterTxDeg() + ticksAtCapture / TICKS_PER_DEGREE;
         double[] capturePose = poseAt(captureMs);
         if (capturePose == null) poseHistoryMisses++;
         // Bearings are positive to the right, so a CCW chassis turn adds to them.
@@ -494,187 +385,21 @@ public class turretSubsystem {
         stableAimFrames = Math.abs(lastVisionErrorDeg) <= AIM_TOLERANCE_DEG ? stableAimFrames + 1 : 0;
 
         // Remember the physical hive (uncalibrated bearing, this frame's range).
+        double rangeIn = vision.getRawDistanceIn();
         if (ODOMETRY_FUSION_ENABLED && odometryPoseValid && capturePose != null
-                && Double.isFinite(rawDistanceIn)) {
-            updateFieldTarget(fieldPointFromBearing(capturePose, bearingAtCaptureDeg, rawDistanceIn));
+                && Double.isFinite(rangeIn)) {
+            updateFieldTarget(fieldPointFromBearing(capturePose, bearingAtCaptureDeg, rangeIn));
         }
     }
 
-    /** Picks our alliance's upward CELL; a switch must repeat for several frames. */
-    private List<LLResultTypes.FiducialResult> selectTargetClusterTags(
-            List<LLResultTypes.FiducialResult> tags) {
-        int firstId = alliance == Alliance.RED ? RED_SCORING_CLUSTER_FIRST_ID : BLUE_AUDIENCE_CLUSTER_FIRST_ID;
-        int secondId = alliance == Alliance.RED ? RED_AUDIENCE_CLUSTER_FIRST_ID : BLUE_SCORING_CLUSTER_FIRST_ID;
-        List<LLResultTypes.FiducialResult> first = new ArrayList<>();
-        List<LLResultTypes.FiducialResult> second = new ArrayList<>();
-        if (tags != null) {
-            for (LLResultTypes.FiducialResult tag : tags) {
-                int id = tag.getFiducialId();
-                if (id >= firstId && id < firstId + 4) first.add(tag);
-                if (id >= secondId && id < secondId + 4) second.add(tag);
-            }
-        }
-        double firstRoll = averageRollDeg(first);
-        double secondRoll = averageRollDeg(second);
-        // The 3D pose roll tells the upward (scorable) CELL from the downward one.
-        boolean firstUp = Math.abs(firstRoll) < 90.0;
-        boolean secondUp = Math.abs(secondRoll) < 90.0;
-        int chosenId;
-        List<LLResultTypes.FiducialResult> chosen;
-        double chosenRoll;
-        if (firstUp && (!secondUp || first.size() > second.size()
-                || (first.size() == second.size() && totalArea(first) >= totalArea(second)))) {
-            chosenId = firstId; chosen = first; chosenRoll = firstRoll;
-        } else if (secondUp) {
-            chosenId = secondId; chosen = second; chosenRoll = secondRoll;
-        } else {
-            selectedClusterRollDeg = Double.NaN;
-            clearPendingCluster();
-            return new ArrayList<>();
-        }
-
-        if (selectedClusterFirstId != chosenId) {
-            if (pendingClusterFirstId != chosenId) {
-                pendingClusterFirstId = chosenId;
-                pendingClusterFrames = 1;
-            } else {
-                pendingClusterFrames++;
-            }
-            if (pendingClusterFrames < CLUSTER_SWITCH_CONFIRM_FRAMES) {
-                selectedClusterRollDeg = Double.NaN;
-                return new ArrayList<>();
-            }
-            event(String.format(Locale.US, "CELL_SWITCH old=%d new=%d memory=%s",
-                    selectedClusterFirstId, chosenId, fieldTargetValid ? "PRESERVED" : "EMPTY"));
-            selectedClusterFirstId = chosenId;
-            targetTicksInitialized = false;
-            resetTargetMeasurements();
-        }
-        clearPendingCluster();
-        selectedClusterRollDeg = chosenRoll;
-        selectedTagId = Integer.MAX_VALUE;
-        for (LLResultTypes.FiducialResult tag : chosen) {
-            selectedTagId = Math.min(selectedTagId, tag.getFiducialId());
-        }
-        return chosen;
-    }
-
-    private static double averageRollDeg(List<LLResultTypes.FiducialResult> tags) {
-        double sin = 0, cos = 0;
-        int samples = 0;
-        for (LLResultTypes.FiducialResult tag : tags) {
-            if (tag.getTargetPoseCameraSpace() == null
-                    || tag.getTargetPoseCameraSpace().getOrientation() == null) continue;
-            double roll = Math.toRadians(tag.getTargetPoseCameraSpace().getOrientation()
-                    .getRoll(AngleUnit.DEGREES));
-            if (!Double.isFinite(roll)) continue;
-            sin += Math.sin(roll);
-            cos += Math.cos(roll);
-            samples++;
-        }
-        return samples == 0 ? Double.NaN : Math.toDegrees(Math.atan2(sin, cos));
-    }
-
-    private static double totalArea(List<LLResultTypes.FiducialResult> tags) {
-        double area = 0;
-        for (LLResultTypes.FiducialResult tag : tags) area += Math.max(0, tag.getTargetArea());
-        return area;
-    }
-
-    /**
-     * Aims at the CELL opening, not at whichever tags happen to be visible: each tag's
-     * lateral position (depth * tan(tx)) is shifted by its known offset from the opening.
-     * Sets centerTxDeg, rawDistanceIn and the filtered shooter range.
-     */
-    private boolean solveClusterAim(List<LLResultTypes.FiducialResult> tags, double nowMs) {
-        double sumTy = 0;
-        for (LLResultTypes.FiducialResult tag : tags) sumTy += tag.getTargetYDegrees();
-        double averageTyDeg = sumTy / tags.size();
-
-        double pitchRad = Math.toRadians(CAMERA_UP_ANGLE_DEG);
-        double tagAboveCameraIn = DEFAULT_TAG_HEIGHT_IN - CAMERA_HEIGHT_IN;
-        double elevationDeg = CAMERA_UP_ANGLE_DEG + averageTyDeg;
-        if (tagAboveCameraIn <= 0 || elevationDeg <= MIN_ELEVATION_DEG || elevationDeg >= 89.0) {
-            rawDistanceIn = Double.NaN;
-            return false;
-        }
-        double tagFloorForwardIn = tagAboveCameraIn / Math.tan(Math.toRadians(elevationDeg));
-        // Optical (along the camera axis) depth of the tag plane.
-        double rawDepthIn = tagFloorForwardIn * Math.cos(pitchRad) + tagAboveCameraIn * Math.sin(pitchRad);
-
-        boolean reacquired = lastTargetSeenMs < 0 || nowMs - lastTargetSeenMs > HOLD_AFTER_TARGET_LOSS_MS;
-        if (reacquired || !Double.isFinite(aimDepthIn)
-                || Math.abs(rawDepthIn - aimDepthIn) > AIM_DEPTH_RESEED_DELTA_IN) {
-            aimDepthIn = rawDepthIn;
-        } else {
-            double alpha = isRobotMoving() ? AIM_DEPTH_FILTER_ALPHA_MOVING : AIM_DEPTH_FILTER_ALPHA_STILL;
-            aimDepthIn += alpha * (rawDepthIn - aimDepthIn);
-        }
-        double minDepthIn = AIM_POINT_FORWARD_OF_TAGS_IN + AIM_POINT_ABOVE_TAGS_IN + 1.0;
-        if (aimDepthIn <= minDepthIn || rawDepthIn <= minDepthIn) {
-            rawDistanceIn = Double.NaN;
-            return false;
-        }
-
-        double aimLateralSum = 0, rawLateralSum = 0;
-        for (LLResultTypes.FiducialResult tag : tags) {
-            double tanTx = Math.tan(Math.toRadians(tag.getTargetXDegrees()));
-            double tagXIn = CLUSTER_TAG_X_OFFSETS_IN[tag.getFiducialId() - selectedClusterFirstId];
-            aimLateralSum += aimDepthIn * tanTx - tagXIn;
-            rawLateralSum += rawDepthIn * tanTx - tagXIn;
-        }
-        double aimLateralIn = aimLateralSum / tags.size();
-        double rawLateralIn = rawLateralSum / tags.size();
-
-        // Project the opening's offset from the tags into the upward-pitched camera frame.
-        double tagToOpeningDepthIn = AIM_POINT_FORWARD_OF_TAGS_IN * Math.cos(pitchRad)
-                - AIM_POINT_ABOVE_TAGS_IN * Math.sin(pitchRad);
-        centerTxDeg = Math.toDegrees(Math.atan2(aimLateralIn, aimDepthIn - tagToOpeningDepthIn));
-
-        double openingVerticalIn = rawDepthIn * Math.tan(Math.toRadians(averageTyDeg))
-                + AIM_POINT_FORWARD_OF_TAGS_IN * Math.sin(pitchRad)
-                + AIM_POINT_ABOVE_TAGS_IN * Math.cos(pitchRad);
-        double openingForwardIn = (rawDepthIn - tagToOpeningDepthIn) * Math.cos(pitchRad)
-                - openingVerticalIn * Math.sin(pitchRad);
-        rawDistanceIn = Math.hypot(openingForwardIn, rawLateralIn);
-
-        if (rawDistanceIn > 0 && rawDistanceIn < MAX_DISTANCE_IN) {
-            if (!distanceInitialized || reacquired) {
-                filteredDistanceIn = rawDistanceIn;
-                distanceInitialized = true;
-            } else {
-                filteredDistanceIn += DISTANCE_FILTER_ALPHA * (rawDistanceIn - filteredDistanceIn);
-            }
-        }
-        return Double.isFinite(centerTxDeg);
-    }
-
-    private void updateVisibleTagText(List<LLResultTypes.FiducialResult> tags) {
-        StringBuilder ids = new StringBuilder();
-        if (tags != null) {
-            for (LLResultTypes.FiducialResult tag : tags) {
-                if (tag.getFiducialId() < 30 || tag.getFiducialId() > 45) continue;
-                if (ids.length() > 0) ids.append(", ");
-                ids.append(tag.getFiducialId());
-            }
-        }
-        visibleTagIds = ids.length() == 0 ? "none" : ids.toString();
-    }
-
-    private void clearPendingCluster() {
-        pendingClusterFirstId = -1;
-        pendingClusterFrames = 0;
-    }
-
-    /** Clears the image solution and range; the field memory is kept unless cleared separately. */
+    /** Clears the image solution in both vision and turret; the field memory is kept. */
     private void resetTargetMeasurements() {
-        targetVisible = false;
-        lastFrameTimestamp = Double.NaN;
-        lastTargetSeenMs = -1;
+        vision.resetMeasurements();
+        resetTurretMeasurements();
+    }
+
+    private void resetTurretMeasurements() {
         visionTargetTicks = Double.NaN;
-        aimDepthIn = Double.NaN;
-        rawDistanceIn = Double.NaN;
-        distanceInitialized = false;
         lastRobotBearingDeg = Double.NaN;
         stableAimFrames = 0;
         lastStableVisionMs = -1;
@@ -835,7 +560,7 @@ public class turretSubsystem {
         }
         double[] bd = bearingDistanceTo(new double[]{robotXIn, robotYIn, robotHeadingRad},
                 fieldTargetXIn, fieldTargetYIn);
-        if (!(bd[1] >= 1.0 && bd[1] <= MAX_DISTANCE_IN)) {
+        if (!(bd[1] >= 1.0 && bd[1] <= visionSubsystem.MAX_DISTANCE_IN)) {
             fusRateDps = 0;
             return;
         }
@@ -1062,18 +787,18 @@ public class turretSubsystem {
         boolean recentLock = lastStableVisionMs >= 0 && nowMs - lastStableVisionMs <= VISUAL_READY_MAX_AGE_MS;
         boolean sourceOk = visionStable
                 || (trackingState == TrackingState.ODOMETRY && recentLock)
-                || (trackingState == TrackingState.HOLD && pendingClusterFrames == 0
-                && isBriefDropout(nowMs) && recentLock);
+                || (trackingState == TrackingState.HOLD && !vision.isConfirmingClusterSwitch()
+                && vision.isBriefDropout(nowMs) && recentLock);
         boolean settled = Math.abs(controlTargetTicks - ticks) <= READY_POSITION_TOL_TICKS
                 && Math.abs(filteredMotorVelocityTps) <= READY_MAX_VELOCITY_TPS;
         boolean wasReady = aimReady;
         aimReady = autoAimEnabled && sourceOk && settled && !targetClamped;
         if (aimReady && !wasReady) {
             event(String.format(Locale.US, "AIM_READY ticks=%d err=%+.2fdeg dist=%.1f",
-                    ticks, lastVisionErrorDeg, filteredDistanceIn));
+                    ticks, lastVisionErrorDeg, vision.getDistanceIn()));
         } else if (!aimReady && wasReady) {
             event(String.format(Locale.US, "AIM_LOST visible=%s visErr=%+.2f posErr=%+.1f vel=%+.0f",
-                    targetVisible, lastVisionErrorDeg, controlTargetTicks - ticks, filteredMotorVelocityTps));
+                    vision.hasTarget(), lastVisionErrorDeg, controlTargetTicks - ticks, filteredMotorVelocityTps));
         }
     }
 
@@ -1107,6 +832,7 @@ public class turretSubsystem {
 
     public void setRecorder(FlightRecorder recorder) {
         this.rec = recorder;
+        vision.setRecorder(recorder);
     }
 
     private void event(String message) {
@@ -1114,9 +840,9 @@ public class turretSubsystem {
     }
 
     private void emitTransitionEvents(double nowMs, int ticks) {
-        if (targetVisible != lastVisibleForEvents) {
-            lastVisibleForEvents = targetVisible;
-            event("TARGET_" + (targetVisible ? "ACQUIRED tags=" + visibleTagIds : "LOST"));
+        if (vision.hasTarget() != lastVisibleForEvents) {
+            lastVisibleForEvents = vision.hasTarget();
+            event("TARGET_" + (lastVisibleForEvents ? "ACQUIRED tags=" + vision.getVisibleTagIds() : "LOST"));
         }
         if (trackingState != lastStateForEvents) {
             event("TRACKING_STATE " + lastStateForEvents + " -> " + trackingState
@@ -1155,15 +881,11 @@ public class turretSubsystem {
     public static java.util.Map<String, String> configSnapshot() {
         java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
         m.put("turret.TUNE_VERSION", TUNE_VERSION);
-        m.put("turret.APRILTAG_PIPELINE", String.valueOf(APRILTAG_PIPELINE));
         m.put("turret.TICKS_PER_DEGREE", String.valueOf(TICKS_PER_DEGREE));
         m.put("turret.MIN_TURRET_TICKS", String.valueOf(MIN_TURRET_TICKS));
         m.put("turret.MAX_TURRET_TICKS", String.valueOf(MAX_TURRET_TICKS));
         m.put("turret.AIM_ANGLE_SCALE", String.valueOf(AIM_ANGLE_SCALE));
         m.put("turret.AIM_OFFSET_DEG", String.valueOf(AIM_OFFSET_DEG));
-        m.put("turret.CAMERA_HEIGHT_IN", String.valueOf(CAMERA_HEIGHT_IN));
-        m.put("turret.CAMERA_UP_ANGLE_DEG", String.valueOf(CAMERA_UP_ANGLE_DEG));
-        m.put("turret.DEFAULT_TAG_HEIGHT_IN", String.valueOf(DEFAULT_TAG_HEIGHT_IN));
         m.put("turret.POSITION_KP", String.valueOf(POSITION_KP));
         m.put("turret.VELOCITY_KD", String.valueOf(VELOCITY_KD));
         m.put("turret.STATIC_FRICTION_POWER", String.valueOf(STATIC_FRICTION_POWER));
@@ -1171,13 +893,14 @@ public class turretSubsystem {
         m.put("turret.MOTOR_VELOCITY_FILTER_ALPHA", String.valueOf(MOTOR_VELOCITY_FILTER_ALPHA));
         m.put("turret.AIM_TOLERANCE_DEG", String.valueOf(AIM_TOLERANCE_DEG));
         m.put("turret.VISUAL_READY_MAX_AGE_MS", String.valueOf(VISUAL_READY_MAX_AGE_MS));
-        m.put("turret.DISTANCE_FILTER_ALPHA", String.valueOf(DISTANCE_FILTER_ALPHA));
         m.put("turret.ODOMETRY_FUSION_ENABLED", String.valueOf(ODOMETRY_FUSION_ENABLED));
         m.put("turret.FIELD_TARGET_FILTER_ALPHA", String.valueOf(FIELD_TARGET_FILTER_ALPHA));
         m.put("turret.FUSION_REJECT_IN", String.valueOf(FUSION_REJECT_IN));
         m.put("turret.MAX_TARGET_RATE_DEG_PER_SEC", String.valueOf(MAX_TARGET_RATE_DEG_PER_SEC));
         m.put("turret.TURRET_PIVOT_FORWARD_IN", String.valueOf(OdometryConfig.TURRET_PIVOT_FORWARD_IN));
         m.put("turret.TURRET_PIVOT_LEFT_IN", String.valueOf(OdometryConfig.TURRET_PIVOT_LEFT_IN));
+        // Every OpMode logs turretSubsystem.configSnapshot(), so vision rides along here.
+        m.putAll(visionSubsystem.configSnapshot());
         return m;
     }
 
@@ -1216,27 +939,12 @@ public class turretSubsystem {
         r.put("tur_led_enabled", robot.isShooterIndicatorEnabled());
         r.put("tur_led_position", indicatorPosition);
 
-        r.put("vis_pipeline", reportedVisionPipeline);
-        r.put("vis_pipeline_ready", visionPipelineReady);
-        r.put("vis_visible", targetVisible);
-        r.put("vis_tags", visibleTagCount);
-        r.put("vis_selected_tag_id", selectedTagId);
-        r.put("vis_selected_cluster_id", selectedClusterFirstId);
-        r.put("vis_cluster_roll_deg", selectedClusterRollDeg);
-        r.put("cluster_pending_frames", pendingClusterFrames);
-        r.put("vis_new_frame", newFrameThisLoop);
-        r.put("vis_frames_total", framesTotal);
-        r.put("vis_frame_interval_ms", frameIntervalMs);
-        r.put("vis_total_lat_ms", lastLatencyMs);
-        r.put("vis_raw_tx", centerTxDeg);
+        vision.logTo(r);
         r.put("vis_err_deg", lastVisionErrorDeg);
         r.put("vis_ticks_at_capture", ticksAtCapture);
         r.put("vis_robot_move_deg", robotTurnSinceCaptureDeg);
         r.put("vis_measured_target_ticks", visionTargetTicks);
         r.put("vis_stable_frames", stableAimFrames);
-        r.put("vis_aim_depth_in", aimDepthIn);
-        r.put("vis_dist_raw_in", rawDistanceIn);
-        r.put("vis_dist_in", distanceInitialized ? filteredDistanceIn : Double.NaN);
         r.put("aim_total_offset_deg", getTotalAimOffsetDeg());
         r.put("aim_ready", aimReady);
         r.put("aim_source", trackingState.ordinal());
@@ -1263,8 +971,8 @@ public class turretSubsystem {
         r.put("fus_pending_frames", fusPendingFrames);
         r.put("fus_x", fieldTargetValid ? fieldTargetXIn : Double.NaN);
         r.put("fus_y", fieldTargetValid ? fieldTargetYIn : Double.NaN);
-        r.put("fus_resid_deg", newFrameThisLoop ? fusResidDeg : Double.NaN);
-        r.put("fus_resid_in", newFrameThisLoop ? fusResidIn : Double.NaN);
+        r.put("fus_resid_deg", vision.isNewFrame() ? fusResidDeg : Double.NaN);
+        r.put("fus_resid_in", vision.isNewFrame() ? fusResidIn : Double.NaN);
         r.put("fus_bearing_deg", fusBearingDeg);
         r.put("fus_dist_in", fusDistanceIn);
         r.put("fus_target_ticks", fusTargetTicks);
@@ -1277,20 +985,22 @@ public class turretSubsystem {
 
     // ========================= GETTERS =========================
 
-    public boolean hasTarget() { return targetVisible; }
-    public boolean hasDistance() { return distanceInitialized; }
+    public visionSubsystem getVision() { return vision; }
+    public boolean hasTarget() { return vision.hasTarget(); }
+    public boolean hasDistance() { return vision.hasDistance(); }
     /** Range for the shooter RPM table; holds the last target-tag range while tags are hidden. */
-    public double getShooterDistanceIn() { return filteredDistanceIn; }
-    public double getDistanceIn() { return filteredDistanceIn; }
-    public double getRawDistanceIn() { return rawDistanceIn; }
+    public double getShooterDistanceIn() { return vision.getDistanceIn(); }
+    public double getDistanceIn() { return vision.getDistanceIn(); }
+    public double getRawDistanceIn() { return vision.getRawDistanceIn(); }
     public boolean isAimReady() { return aimReady; }
     public boolean hasHardLimitFault() { return hardLimitFault; }
     public boolean isTargetClamped() { return targetClamped; }
-    public Alliance getAlliance() { return alliance; }
-    public int getSelectedTagId() { return selectedTagId; }
-    public int getSelectedClusterFirstId() { return selectedClusterFirstId; }
-    public double getSelectedClusterRollDeg() { return selectedClusterRollDeg; }
-    public String getVisibleTagIds() { return visibleTagIds; }
+    public Alliance getAlliance() { return vision.getAlliance(); }
+    public int getSelectedTagId() { return vision.getSelectedTagId(); }
+    public int getSelectedClusterFirstId() { return vision.getSelectedClusterFirstId(); }
+    public double getSelectedClusterRollDeg() { return vision.getSelectedClusterRollDeg(); }
+    public String getVisibleTagIds() { return vision.getVisibleTagIds(); }
+    public String getSelectedClusterName() { return vision.getSelectedClusterName(); }
     public TrackingState getTrackingState() { return trackingState; }
     public String getTrackingStateReason() { return trackingStateReason; }
     public boolean isOdometryTrackingActive() { return trackingState == TrackingState.ODOMETRY; }
@@ -1298,7 +1008,7 @@ public class turretSubsystem {
     public boolean hasFieldTargetMemory() { return fieldTargetValid; }
     public double getFieldTargetXIn() { return fieldTargetValid ? fieldTargetXIn : Double.NaN; }
     public double getFieldTargetYIn() { return fieldTargetValid ? fieldTargetYIn : Double.NaN; }
-    public double getFilteredTxDeg() { return centerTxDeg; }
+    public double getFilteredTxDeg() { return vision.getCenterTxDeg(); }
     public double getLastVisionErrorDeg() { return lastVisionErrorDeg; }
     public double getTotalAimOffsetDeg() { return AIM_OFFSET_DEG + runtimeAimTrimDeg; }
     public int getCurrentTicks() { return lastTicks; }
@@ -1317,16 +1027,6 @@ public class turretSubsystem {
         return Hardware.SHOOTER_LED_PWM_MIN_US
                 + indicatorPosition * (Hardware.SHOOTER_LED_PWM_MAX_US - Hardware.SHOOTER_LED_PWM_MIN_US);
     }
-    public String getSelectedClusterName() {
-        switch (selectedClusterFirstId) {
-            case RED_SCORING_CLUSTER_FIRST_ID: return "RED SCORING";
-            case RED_AUDIENCE_CLUSTER_FIRST_ID: return "RED AUDIENCE";
-            case BLUE_AUDIENCE_CLUSTER_FIRST_ID: return "BLUE AUDIENCE";
-            case BLUE_SCORING_CLUSTER_FIRST_ID: return "BLUE SCORING";
-            default: return "NONE";
-        }
-    }
-
     // ========================= MATH =========================
 
     private static double wrapDeg(double d) {
