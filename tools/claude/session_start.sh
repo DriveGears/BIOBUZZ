@@ -24,6 +24,7 @@ for b in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin | gr
 done
 [ -n "$others" ] && echo "-- other branches with a handoff note:$others"
 
+python3 -I tools/claude/code_map.py --write >/dev/null 2>&1 && echo '-- code map refreshed: docs/claude/CODE_MAP.md (read it to find files and methods)'
 echo '-- last robot deploy on this laptop:'
 tail -n 1 logs/deploy_history.jsonl 2>/dev/null || echo 'none'
 grep -h '"offline-unpushed"' logs/deploy_history.jsonl 2>/dev/null | tail -n 3

@@ -83,3 +83,4 @@ lint/tmp/
 logs/
 tools/deploy/deploy.local.json
 __pycache__/
+docs/claude/CODE_MAP.md

@@ -46,7 +46,8 @@
       "Bash(gh release list:*)",
       "Bash(python3 -I tools/log_summary.py:*)",
       "Bash(python3 -I tools/claude/cleanup_merged.py:*)",
-      "Bash(git grep:*)"
+      "Bash(git grep:*)",
+      "Bash(python3 -I tools/claude/code_map.py:*)"
     ],
     "ask": [
       "Edit(**/teamcode/hardware/**)",

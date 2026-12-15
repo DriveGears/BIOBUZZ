@@ -79,6 +79,8 @@ them to re-explain.
 | SDK update, stale branches, sync claude.ai | [MAINTENANCE.md](docs/claude/MAINTENANCE.md) |
 
 Robot facts (hardware names, OpModes, subsystems, network): [docs/claude/ROBOT.md](docs/claude/ROBOT.md).
+Finding code: `docs/claude/CODE_MAP.md` first (every file, OpMode and big-file method), then grep. It's
+regenerated at every session start and never committed; after adding files mid-session, run `python3 -I tools/claude/code_map.py --write`.
 Team settings (robot Wi-Fi, main branch, approver): `tools/deploy/deploy_config.json`.
 
 ## How to talk to the programmer

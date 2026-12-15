@@ -10,6 +10,8 @@ cases automatically and names the cheaper way; when it blocks, just use that way
 | Instead of | Do | Why |
 |---|---|---|
 | Reading a raw robot log (`logs/**.csv`, logcat) | `python3 -I tools/log_summary.py <file> --events --config`, then `--cols` / `--from` / `--to` / `--rows` | a 1,300-row CSV is ~25k tokens; its summary is ~800 |
+| Exploring folders to find where something is | `docs/claude/CODE_MAP.md` (rebuilt each session): every file, OpMode name and big-file method | one 140-line map instead of many reads |
+| Grabbing the newest log | `python3 -I tools/log_summary.py --list`: all runs with OpMode, duration, code version, warnings | pick the run that matches the test |
 | Reading a whole file over 600 lines (e.g. `turretSubsystem.java`, 2,686 lines) | `grep -n '<method>' <file>`, then Read with offset/limit around it | you need one method, not 30k tokens |
 | Reading a whole tuning report | Read with `limit=100` (current settings, open items); grep for a section | the 2026-12-11 report is 4,284 lines |
 | Reading `FtcRobotController/`, `build/`, `.gradle/`, APKs | don't. It's the SDK sample app or generated output | the team never edits it |

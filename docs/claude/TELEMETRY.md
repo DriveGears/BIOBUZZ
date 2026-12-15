@@ -69,7 +69,7 @@ BIOBUZZ tunes from data, not from memory or guesses. There are two telemetry cha
 
 - **Before answering "how did it go?" or diagnosing a problem, get the logs.** Run
   `python3 tools/deploy/auto_deploy.py logs` (wireless; the deploy tool also saves new logs
-  automatically on every upload). Find the right run by timestamp/OpMode name in `logs/hub/`
+  automatically on every upload). Find the right run with `python3 -I tools/log_summary.py --list` (time, OpMode, code version, warnings)
   and match it to code with `logs/deploy_history.jsonl`.
 - **Analyze, then quote numbers.** Never read a raw CSV or logcat into the chat (thousands of
   rows; the tool gate blocks it). Start with the summary, then use the analyzers when they apply:
