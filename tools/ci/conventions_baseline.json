@@ -1,6 +1,10 @@
 {
   "_comment": "Grandfathered violations. Fix them over time; never add new ones by hand.",
   "violations": [
+    "blocking-sleep:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/hardware/Hardware.java",
+    "empty-catch:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/competitionTeleOp/biobuzzTeleop.java",
+    "empty-catch:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/FlightRecorder.java",
+    "empty-catch:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/turretSubsystem.java",
     "hardware-access:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/testing/PinpointRawTest.java",
     "opmode-group:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/testing/OdometryCalibration.java",
     "opmode-group:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/testing/PinpointRawTest.java",

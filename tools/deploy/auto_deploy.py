@@ -196,10 +196,22 @@ def build(cfg):
         ok, out = run([str(gradlew), "assembleDebug", "--offline"], timeout=900, cwd=REPO, env=env)
     apk = REPO / cfg["apk"]
     if not ok or not apk.exists():
-        print(out[-4000:])
+        print(build_errors(out))
         raise Fail("Build failed (see compiler output above). Nothing was installed.")
     log("Build OK.")
     return apk
+
+
+def build_errors(out, limit=40):
+    """Just the compiler errors and gradle's 'What went wrong' part, not hundreds of progress lines."""
+    lines = out.splitlines()
+    keep = [l for l in lines if ": error:" in l or l.startswith("e: ") or "FAILED" in l]
+    if "* What went wrong:" in out:
+        part = out.split("* What went wrong:", 1)[1].split("* Try:", 1)[0].strip().splitlines()
+        keep += ["What went wrong:"] + part[:12]
+    if not keep:
+        keep = lines[-30:]
+    return "\n".join(keep[:limit]) + ("\n... (%d more error lines)" % (len(keep) - limit) if len(keep) > limit else "")
 
 
 # ----------------------------- robot ----------------------------------------

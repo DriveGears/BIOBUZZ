@@ -64,7 +64,7 @@ unless the programmer asks explicitly and understands the risk.
 - Never delete or weaken a test, add a baseline entry, or skip the convention check to make a PR
   pass. Fix the code, or explain why the rule should change and let the lead decide.
 
-- `./gradlew assembleDebug` (or `python3 tools/deploy/auto_deploy.py build`) must pass before
+- `./gradlew -q assembleDebug` (or `python3 tools/deploy/auto_deploy.py build`) must pass before
   every commit. If it fails, fix it or undo your change. Never commit "will fix later".
 - Never commit generated or personal files: `logs/`, APKs, `build/`, `local.properties`,
   `tools/deploy/deploy.local.json`, IDE files.
@@ -88,6 +88,10 @@ unless the programmer asks explicitly and understands the risk.
 - Mention unfinished work in the tuning report's "Open items" and the branch's handoff note
   ([HANDOFF.md](HANDOFF.md)) so the next session (maybe a different person) picks it up from the
   repo, not from memory.
+
+Pinned values (`tools/ci/protected_values.json`: safety limits, device names, competition OpMode
+names, library versions, unit-test count) fail the check if code changes them. Never update that
+file just to make the check pass. Explain what the value protects and get the lead.
 
 ## 7. When to stop and ask
 

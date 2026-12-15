@@ -5,7 +5,7 @@
       "Bash(python3 tools/deploy/auto_deploy.py:*)",
       "Bash(python3 -I tools/analyze_turret_log.py:*)",
       "Bash(python3 -I tools/analyze_odometry_log.py:*)",
-      "Bash(./gradlew assembleDebug:*)",
+      "Bash(./gradlew -q assembleDebug:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
@@ -33,7 +33,7 @@
       "Bash(gh pr edit:*)",
       "Bash(gh pr checks:*)",
       "Bash(gh pr list:*)",
-      "Bash(./gradlew :TeamCode:testDebugUnitTest:*)",
+      "Bash(./gradlew -q :TeamCode:testDebugUnitTest:*)",
       "Bash(python3 -I tools/ci/check_conventions.py)",
       "Bash(python3 -I tools/ci/check_docs.py)",
       "Bash(gh issue list:*)",
@@ -43,7 +43,10 @@
       "Bash(gh run list:*)",
       "Bash(gh run view:*)",
       "Bash(gh release view:*)",
-      "Bash(gh release list:*)"
+      "Bash(gh release list:*)",
+      "Bash(python3 -I tools/log_summary.py:*)",
+      "Bash(python3 -I tools/claude/cleanup_merged.py:*)",
+      "Bash(git grep:*)"
     ],
     "ask": [
       "Edit(**/teamcode/hardware/**)",
@@ -118,7 +121,11 @@
       "Bash(gh issue delete:*)",
       "Bash(git push --tags:*)",
       "Bash(git commit --no-verify:*)",
-      "Bash(git push --no-verify:*)"
+      "Bash(git push --no-verify:*)",
+      "Read(**/build/**)",
+      "Read(**/*.apk)",
+      "Read(.gradle/**)",
+      "Read(FtcRobotController/**)"
     ]
   },
   "hooks": {
@@ -134,11 +141,11 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit",
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/tools/claude/bash_gate.py\"",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/tools/claude/tool_gate.py\"",
             "timeout": 120
           }
         ]

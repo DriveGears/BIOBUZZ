@@ -5,11 +5,16 @@ existing code and mention the inconsistency to the programmer.
 
 **Machine-checked:** `python3 -I tools/ci/check_conventions.py` enforces the key rules (OpModes
 record telemetry, OpMode groups, hardware only through `Hardware`, device names only in
-`Specifications`, subsystems have `logTo`/`configSnapshot`, no committed logs/APKs). GitHub runs it on
+`Specifications`, subsystems have `logTo`/`configSnapshot`, no committed logs/APKs, no `while (true)`,
+no extra threads, no empty catch blocks, no sleep in subsystems/hardware/TeleOp, no Kotlin). It also
+pins safety and compatibility values in `tools/ci/protected_values.json`: turret soft limits and stall
+timeout, shooter max RPM, device names, competition OpMode names, library versions, and the minimum
+number of unit tests (no `@Ignore`). These are never grandfathered; changing one means updating that
+file in the same PR with the reason, and the lead approves. GitHub runs it on
 every push and a PR can't merge with a new violation. Existing violations are grandfathered in
 `tools/ci/conventions_baseline.json`; when you fix one, remove its line. Never add lines by hand.
 `python3 -I tools/ci/check_docs.py` keeps the rule files working (links resolve, skills exist,
-size budgets). In Claude Code, the commit gate (`tools/claude/bash_gate.py`) runs both before every
+size budgets). In Claude Code, the commit gate (`tools/claude/tool_gate.py`) runs both before every
 commit and push, and blocks `--no-verify` and pushes to master. A new check must be shown failing on
 a deliberate bad example before it's trusted (see [LESSONS.md](LESSONS.md)).
 

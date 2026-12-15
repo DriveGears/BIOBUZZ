@@ -35,4 +35,7 @@ Claude adds a line (in the same branch as the work) when:
 | 2026-12-15 | Deploy refused: Python `__pycache__` counted as uncommitted work | Generated files must be git-ignored | `.gitignore` (automatic) |
 | 2026-12-15 | macOS wouldn't join saved Wi-Fi from a script; laptop stuck off the internet | Read passwords before leaving home Wi-Fi; always have a fallback back to home | Deploy tool (automatic) |
 | 2026-12-15 | First deploy came from a folder that wasn't the git repo | Only deploy committed, pushed code from the repo | Deploy tool guard (automatic) |
+| 2026-12-15 | Session start read a 4,284-line tuning report, mostly a pasted copy of the source code | Reports reference commits and log files, never paste them; sessions read only the top | Docs-check budget + tool gate (automatic) |
+| 2026-12-15 | `git branch -d` always refuses after a squash merge, and `-D` is blocked | Clean up with a script that checks the merged PR | `tools/claude/cleanup_merged.py` |
+| 2026-12-15 | New checks: first draft of the competition OpMode list included 4 commented-out autos | Generate pinned lists from the same parser the check uses, and run the check right away | Rule in this file |
 | 2026-12-15 | Convention checker missed OpModes with `(` in their name | Each new check must be tested on a deliberate bad example | Rule in this file + CODE_CONVENTIONS |

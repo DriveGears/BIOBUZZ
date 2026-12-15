@@ -5,7 +5,9 @@ every commit/push from Claude Code.
   - every relative link in CLAUDE.md, docs/ and .claude/skills/ points to a file that exists;
   - every skill named in CLAUDE.md exists in .claude/skills/<name>/SKILL.md;
   - every skill has a name and description (that's how Claude knows when to use it);
-  - rule files stay short enough to actually be read (size budgets below).
+  - rule files stay short enough to actually be read (size budgets below);
+  - tuning reports stay summaries: at most 500 lines, no code block over 40 lines (source code
+    and raw rows are identified by commit and log name, never pasted).
 
 Usage: python3 -I tools/ci/check_docs.py   (exit 1 on any problem)
 """
@@ -19,6 +21,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 BUDGETS = {"CLAUDE.md": 110}
 DEFAULT_DOC_BUDGET = 200          # docs/claude/*.md
 SKILL_BUDGET = 120                # .claude/skills/*/SKILL.md
+
+REPORT_BUDGET = 500
+REPORT_MAX_CODE_BLOCK = 40
+# Reports written before this rule existed. Don't add to this list.
+GRANDFATHERED_REPORTS = {"TUNING_REPORT_2026-12-11.md"}
 
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 
@@ -71,6 +78,22 @@ def main():
             budget = None
         if budget and lines > budget:
             problems.append("%s: %d lines, budget %d (move detail into a linked doc)" % (rel, lines, budget))
+
+    import glob
+    for path in sorted(glob.glob(os.path.join(ROOT, "tools", "TUNING_REPORT_*.md"))):
+        name = os.path.basename(path)
+        if name in GRANDFATHERED_REPORTS:
+            continue
+        text = open(path, encoding="utf-8").read()
+        n = text.count("\n") + 1
+        if n > REPORT_BUDGET:
+            problems.append("tools/%s: %d lines, budget %d (summarize; reference commits and log files "
+                            "instead of pasting them)" % (name, n, REPORT_BUDGET))
+        for block in re.findall(r"```.*?```", text, flags=re.S):
+            if block.count("\n") > REPORT_MAX_CODE_BLOCK:
+                problems.append("tools/%s: a code block has %d lines (max %d); don't paste source "
+                                "code or raw log rows" % (name, block.count("\n"), REPORT_MAX_CODE_BLOCK))
+                break
 
     claude_md = open(os.path.join(ROOT, "CLAUDE.md"), encoding="utf-8").read()
     for name in sorted(set(re.findall(r"`/?([a-z][a-z-]+)` skill", claude_md))):

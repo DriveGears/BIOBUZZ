@@ -74,14 +74,14 @@ work from the robot). Every install is recorded with the branch and commit.
 
 When the change is robot-tested (or is docs/tools only), use the `request-approval` skill:
 1. `git fetch origin && git merge origin/master`, then `python3 -I tools/ci/check_conventions.py`
-   and `./gradlew :TeamCode:testDebugUnitTest assembleDebug`, then push.
+   and `./gradlew -q :TeamCode:testDebugUnitTest assembleDebug`, then push.
 2. `gh pr create --base master --head <branch>` with the template filled in: what, why,
    **telemetry evidence** (log names + numbers), protected files touched, rollback, and
    `Fixes #<issue>` if it solves an issue.
 3. Tell the programmer it's waiting for the lead's approval, and give them the PR link.
 4. While waiting they may keep testing on the same branch (new pushes update the PR; the
    lead's approval is dismissed if the code changes, so they re-check it).
-5. After merge: `git switch master && git pull`, `git branch -d <branch>` (local cleanup).
+5. After merge: `git switch master && git pull`, then `python3 -I tools/claude/cleanup_merged.py --delete` (squash merges make `git branch -d` refuse; this deletes only branches fully contained in a merged PR).
 
 Competition TeleOp/auto changes without robot-test evidence should not be proposed for
 approval; say so and plan the test instead.
