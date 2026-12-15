@@ -26,6 +26,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / "TeamCode/src/main/java/org/firstinspires/ftc/teamcode"
 BASELINE = Path(__file__).resolve().parent / "conventions_baseline.json"
+PROTECTED = Path(__file__).resolve().parent / "protected_values.json"
+TESTS = REPO / "TeamCode/src/test"
 
 
 def strip_comments(code):
@@ -98,6 +100,15 @@ def check():
                 found.append(("hardware-access", r, f"{name} reads hardwareMap directly; get devices through Hardware"))
         if re.search(r"\b(hardwareMap|hwMap)\s*\.\s*get\s*\(\s*\w+\.class\s*,\s*\"", code):
             found.append(("device-name", r, f"{name} uses a literal device name; add a constant to Specifications"))
+        if re.search(r"\bwhile\s*\(\s*true\s*\)|\bfor\s*\(\s*;\s*;\s*\)", code):
+            found.append(("infinite-loop", r, f"{name} has a loop that never checks for STOP; use while (opModeIsActive()) or a loop that ends"))
+        if re.search(r"\bnew\s+Thread\s*\(|\bExecutors\s*\.", code):
+            found.append(("new-thread", r, f"{name} starts its own thread; extra threads keep running after STOP and race the main loop"))
+        if re.search(r"\bcatch\s*\([^)]*\)\s*\{\s*\}", code):
+            found.append(("empty-catch", r, f"{name} has an empty catch block that hides failures; log it with recorder.event(...) or rethrow"))
+        if (under.startswith("subsystems/") or under.startswith("hardware/") or under.startswith("opmodes/competitionTeleOp/")) \
+                and re.search(r"\b(Thread\.)?sleep\s*\(", code):
+            found.append(("blocking-sleep", r, f"{name} calls sleep(); it freezes the loop (drive, turret, STOP response). Use a timer and check it each loop"))
         if under.startswith("subsystems/") and name.lower().endswith("subsystem"):
             for method in ("logTo", "configSnapshot"):
                 if not re.search(rf"\b{method}\s*\(", code):
@@ -105,14 +116,71 @@ def check():
 
     tracked = subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True, text=True).stdout.splitlines()
     for t in tracked:
+        if t.startswith("TeamCode/") and t.endswith((".kt", ".kts")) and not t.endswith("build.gradle.kts"):
+            found.append(("kotlin-file", t, "the team's code is Java; don't add Kotlin files"))
         if (t.startswith("logs/") or t.endswith(".apk") or t.endswith("local.properties")
                 or t.endswith("deploy.local.json") or t.endswith(".hprof")):
             found.append(("tracked-file", t, "this file must not be committed (git rm --cached it)"))
     return found
 
 
+def check_protected():
+    """Exact values that must not change without the lead. Never grandfathered."""
+    found = []
+    if not PROTECTED.exists():
+        return found
+    spec = json.loads(PROTECTED.read_text())
+    how = "If this change is intended, update tools/ci/protected_values.json in the same PR and say why; the lead approves."
+
+    def code_of(f):
+        p = REPO / f
+        return strip_comments(p.read_text(encoding="utf-8", errors="replace")) if p.exists() else None
+
+    for v in spec.get("values", []):
+        code = code_of(v["file"])
+        m = re.search(rf"\b{v['name']}\s*=\s*([^;]+);", code or "")
+        got = m.group(1).strip() if m else None
+        if got != v["value"]:
+            found.append(("protected-value", v["file"], f"{v['name']} is {got!r}, expected {v['value']!r} ({v['why']}). {how}"))
+
+    dn = spec.get("device_names")
+    if dn:
+        have = dict(re.findall(r'static final String (\w+)\s*=\s*"([^"]*)"', code_of(dn["file"]) or ""))
+        for const, want in dn["names"].items():
+            if have.get(const) != want:
+                found.append(("protected-device", dn["file"], f"device {const} is {have.get(const)!r}, expected {want!r} ({dn['why']}). {how}"))
+
+    co = spec.get("competition_opmodes")
+    if co:
+        names = set()
+        for f in SRC.glob("opmodes/competition*/**/*.java"):
+            names.update(re.findall(r'@(?:TeleOp|Autonomous)\s*\(\s*name\s*=\s*"([^"]+)"', strip_comments(f.read_text(encoding="utf-8", errors="replace"))))
+        for n in co["names"]:
+            if n not in names:
+                found.append(("protected-opmode", "opmodes/competition*", f'competition OpMode "{n}" is missing or renamed ({co["why"]}). {how}'))
+
+    dep = spec.get("dependencies")
+    if dep:
+        p = REPO / dep["file"]
+        lines = [l.strip() for l in p.read_text().splitlines() if re.match(r"\s*(implementation|api|annotationProcessor)\b", l)] if p.exists() else []
+        if sorted(lines) != sorted(dep["lines"]):
+            added = sorted(set(lines) - set(dep["lines"])); removed = sorted(set(dep["lines"]) - set(lines))
+            found.append(("protected-dependency", dep["file"], f"libraries changed (added {added}, removed {removed}); {dep['why']}. {how}"))
+
+    n_tests = 0
+    for f in TESTS.rglob("*.java"):
+        code = strip_comments(f.read_text(encoding="utf-8", errors="replace"))
+        n_tests += len(re.findall(r"@Test\b", code))
+        if re.search(r"@Ignore\b|\bAssume\s*\.", code):
+            found.append(("protected-tests", rel(f), "tests are switched off (@Ignore/Assume). Fix the code or the test, never silence it."))
+    if n_tests < spec.get("min_unit_tests", 0):
+        found.append(("protected-tests", "TeamCode/src/test", f"only {n_tests} unit tests, minimum {spec['min_unit_tests']}; tests were deleted. Restore them. {how}"))
+    return found
+
+
 def main():
     found = check()
+    protected = check_protected()
     keys = sorted({f"{rule}:{path}" for rule, path, _ in found})
     if "--update-baseline" in sys.argv:
         BASELINE.write_text(json.dumps({"_comment": "Grandfathered violations. Fix them over time; never add new ones by hand.",
@@ -127,6 +195,7 @@ def main():
         print(f"warning (grandfathered) [{rule}] {path}: {msg}")
     for k in fixed:
         print(f"note: '{k}' is fixed. Remove it from tools/ci/conventions_baseline.json")
+    new += protected   # never grandfathered
     for rule, path, msg in new:
         print(f"ERROR [{rule}] {path}: {msg}")
     if new:

@@ -71,7 +71,10 @@ BIOBUZZ tunes from data, not from memory or guesses. There are two telemetry cha
   `python3 tools/deploy/auto_deploy.py logs` (wireless; the deploy tool also saves new logs
   automatically on every upload). Find the right run by timestamp/OpMode name in `logs/hub/`
   and match it to code with `logs/deploy_history.jsonl`.
-- **Analyze, then quote numbers.** Use the analyzers when they apply:
+- **Analyze, then quote numbers.** Never read a raw CSV or logcat into the chat (thousands of
+  rows; the tool gate blocks it). Start with the summary, then use the analyzers when they apply:
+  - `python3 -I tools/log_summary.py logs/hub/<run>_loop.csv --events --config` (min/p50/max per
+    column; `--cols`, `--from/--to` seconds, `--rows N` for a short table)
   - `python3 -I tools/analyze_turret_log.py logs/hub/<stamp>_<name>_loop.csv`
   - `python3 -I tools/analyze_odometry_log.py logs/hub/<run files> --truth ...` (see `tools/ODOMETRY_CALIBRATION.md`)
   - Otherwise write a small throwaway Python/pandas-free script (stdlib `csv`) in a temp

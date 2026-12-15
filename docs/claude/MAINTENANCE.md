@@ -5,7 +5,7 @@
 2. Follow FIRST's upgrade notes. Usually: replace `FtcRobotController/`, update versions in
    `build.dependencies.gradle` (`org.firstinspires.ftc:*`), `build.gradle` (Android Gradle plugin),
    `gradle/wrapper/gradle-wrapper.properties`. Don't touch `TeamCode/` beyond what the SDK requires.
-3. `./gradlew :TeamCode:testDebugUnitTest assembleDebug` and `python3 -I tools/ci/check_conventions.py`.
+3. `./gradlew -q :TeamCode:testDebugUnitTest assembleDebug` and `python3 -I tools/ci/check_conventions.py`.
 4. Robot test: every competition OpMode INITs and runs; Limelight pipeline, Pinpoint and Dashboard work.
    Update the Driver Station app and the Control Hub OS/firmware to versions that match the SDK.
 5. PR with the test logs. Tag a new release after merge if an event is coming.

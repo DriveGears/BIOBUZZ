@@ -1,0 +1,86 @@
+{
+  "_about": "Values that keep the robot safe, legal and drivable. tools/ci/check_conventions.py fails if code changes any of them. To change one on purpose: change the code AND this file in the same pull request, say why in the PR, and the lead approves. Never edit this file just to make the check pass.",
+  "values": [
+    {
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/turretSubsystem.java",
+      "name": "MIN_TURRET_TICKS",
+      "value": "-115",
+      "why": "turret soft limit: past it the turret hits its hard stop and can pull wires"
+    },
+    {
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/turretSubsystem.java",
+      "name": "MAX_TURRET_TICKS",
+      "value": "600",
+      "why": "turret soft limit: past it the turret hits its hard stop and can pull wires"
+    },
+    {
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/turretSubsystem.java",
+      "name": "HARD_LIMIT_OVERRUN_TICKS",
+      "value": "25",
+      "why": "how far past a soft limit counts as a fault that stops the turret"
+    },
+    {
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/turretSubsystem.java",
+      "name": "NEAR_TARGET_STALL_TIMEOUT_MS",
+      "value": "500.0",
+      "why": "stall guard: stops pushing a stalled turret motor before it overheats"
+    },
+    {
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/shooterSubsystem.java",
+      "name": "MAX_RPM",
+      "value": "3700.0",
+      "why": "shooter speed cap for the flywheel and motor"
+    }
+  ],
+  "device_names": {
+    "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/hardware/Specifications.java",
+    "names": {
+      "FTLF_MOTOR": "lf",
+      "FTRT_MOTOR": "rf",
+      "BKLF_MOTOR": "lb",
+      "BKRT_MOTOR": "rb",
+      "OUTTAKE": "outtake",
+      "SHOOTER_LED": "shooterLED",
+      "TRANSFER": "transfer",
+      "INTAKE": "intake",
+      "TURRET": "turret",
+      "LIMELIGHT": "limelight",
+      "ODO": "odo"
+    },
+    "why": "must match the robot configuration on the Control Hub; a mismatch crashes every OpMode at init"
+  },
+  "competition_opmodes": {
+    "names": [
+      "Blue Auto (Upward Cell - 2 Tips)",
+      "Blue Auto (Upward Cell - 2+1 Tips)",
+      "Blue Auto (Upward Cell - 3 Tips)",
+      "MANUAL (NO LIMELIGHT) TeleOp",
+      "OFFICIAL BLUE TeleOp",
+      "OFFICIAL RED TeleOp",
+      "Red Auto (Upward Cell - 2 Tips)",
+      "Red Auto (Upward Cell - 2+1 Tips)",
+      "Red Auto (Upward Cell - 3 Tips)"
+    ],
+    "why": "drivers pick these by name on the Driver Station at a match"
+  },
+  "dependencies": {
+    "file": "build.dependencies.gradle",
+    "lines": [
+      "implementation 'com.acmerobotics.dashboard:dashboard:0.6.0'",
+      "implementation 'org.firstinspires.ftc:Inspection:12.0.0'",
+      "implementation 'org.firstinspires.ftc:Blocks:12.0.0'",
+      "implementation 'org.firstinspires.ftc:RobotCore:12.0.0'",
+      "implementation 'org.firstinspires.ftc:RobotServer:12.0.0'",
+      "implementation 'org.firstinspires.ftc:OnBotJava:12.0.0'",
+      "implementation 'org.firstinspires.ftc:Hardware:12.0.0'",
+      "implementation 'org.firstinspires.ftc:FtcCommon:12.0.0'",
+      "implementation 'org.firstinspires.ftc:Vision:12.0.0'",
+      "implementation 'androidx.appcompat:appcompat:1.2.0'",
+      "implementation 'com.pedropathing:revhub:3.0.2'",
+      "implementation 'com.pedropathing:tuning:1.0.3'",
+      "implementation 'com.pedropathing.ivy:pedro:1.1.1'"
+    ],
+    "why": "SDK and library versions must match the Control Hub firmware and each other"
+  },
+  "min_unit_tests": 18
+}

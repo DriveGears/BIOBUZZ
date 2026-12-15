@@ -8,8 +8,10 @@ description: Pull and analyze BIOBUZZ flight-recorder telemetry from the robot (
 1. `python3 tools/deploy/auto_deploy.py logs` (wireless; laptop offline ~1 min). New files land in `logs/hub/`.
 2. Pick the run by timestamp + name (`<stamp>_<name>_loop.csv`, `_events.log`, `_config.txt`). Ask which run if unclear.
 3. Match it to code with `logs/deploy_history.jsonl` (the deploy just before the log's timestamp).
-4. Analyze: `python3 -I tools/analyze_turret_log.py <loop.csv>` for turret/vision/odometry-fusion runs;
+4. Start with `python3 -I tools/log_summary.py <loop.csv> --events --config` (never read a raw CSV;
+   the tool gate blocks it). Narrow with `--cols`, `--from/--to`, `--rows`. Then go deeper:
+   `python3 -I tools/analyze_turret_log.py <loop.csv>` for turret/vision/odometry-fusion runs;
    `tools/analyze_odometry_log.py` for calibration; otherwise a throwaway stdlib-`csv` script in a temp folder.
-5. Read `_config.txt` (which values actually ran) and `_events.log` (exceptions, limits, stalls, BAD_READ).
+5. Check the config (which values actually ran) and events (exceptions, limits, stalls, BAD_READ) from that output.
 6. Report with numbers: file, duration, rows, columns, values over time windows. Put them next to what the
    programmer observed. State what the log can't tell you.

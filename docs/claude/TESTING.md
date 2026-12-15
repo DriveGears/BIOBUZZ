@@ -30,7 +30,7 @@ How BIOBUZZ tests (taken from `tools/TUNING_REPORT_2026-12-11.md` and
 
 `TeamCode/src/test/java/...` holds JUnit tests for logic that doesn't need hardware: the shooter
 distance→RPM table, the turret motor controller, turret limits and angle math. Run
-`./gradlew :TeamCode:testDebugUnitTest` (GitHub runs them on every push; a PR can't merge if one fails).
+`./gradlew -q :TeamCode:testDebugUnitTest` (GitHub runs them on every push; a PR can't merge if one fails).
 - Changing a table, a controller, or math → add/update a test in the same commit.
 - New pure logic → write it so it can be tested (a static method or a small class with no hardware,
   like `TurretPositionController`).
@@ -83,4 +83,6 @@ Lesson: <anything that could go wrong again → also add to docs/claude/LESSONS.
 ```
 
 Keep a "Current settings" table and "Open items" list at the top of the newest report up to
-date. That is how the next teammate (in a new chat) knows where things stand.
+date, within the first 100 lines (that's all a new session reads). **Never paste source code or
+raw log rows into a report.** `Code: <branch>@<commit>` and the log file name identify them
+exactly. The docs check limits new reports to 500 lines and code blocks to 40 lines. That is how the next teammate (in a new chat) knows where things stand.
