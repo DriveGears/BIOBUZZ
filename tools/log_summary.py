@@ -7,6 +7,9 @@
       --rows 30                 also print a downsampled table (max 60 rows) of the chosen columns
       --events [text]           print the run's events (optionally only lines containing text)
       --config                  print the run's _config.txt
+  python3 -I tools/log_summary.py --list [folder]   index of all runs, newest first: OpMode,
+      duration, rows, code version, tune tag, warnings. Pick the run that matches the test
+      (time + OpMode + code version), not just the newest.
 
 Output: file, rows, duration, loop timing, then one line per column: min p50 max mean and how
 many values are missing. For mechanism details use tools/analyze_turret_log.py or
@@ -16,6 +19,7 @@ import csv
 import glob
 import math
 import os
+import re
 import sys
 
 
@@ -50,7 +54,54 @@ def num(s):
         return math.nan
 
 
+def list_runs(folder):
+    files = sorted(glob.glob(os.path.join(folder, "**", "*_loop.csv"), recursive=True), reverse=True)
+    if not files:
+        sys.exit("no runs under %s (python3 tools/deploy/auto_deploy.py logs pulls them from the robot)" % folder)
+    print("%-15s %-16s %7s %6s  %-26s %-18s %s" % ("run", "opmode", "secs", "rows", "code", "tune", "notes"))
+    for path in files[:40]:
+        base = os.path.basename(path)[:-len("_loop.csv")]
+        stamp, _, name = base.partition("_")
+        stamp2, _, name2 = name.partition("_")
+        if stamp2.isdigit():                        # <date>_<time>_<name>
+            stamp, name = stamp + "_" + stamp2, name2
+        stem = path[:-len("_loop.csv")]
+        rows, last = 0, ""
+        with open(path, newline="") as fh:
+            next(fh, None)
+            for line in fh:
+                rows += 1
+                last = line
+        secs = num(last.split(",")[0]) / 1000.0 if last else 0.0
+        cfg = {}
+        if os.path.exists(stem + "_config.txt"):
+            for line in open(stem + "_config.txt", errors="replace"):
+                k, sep, v = line.partition("=")
+                if sep:
+                    cfg[k.strip()] = v.strip()
+        code = cfg.get("build.branch", "")
+        if cfg.get("build.commit"):
+            code = (code + "@" if code else "") + cfg["build.commit"] + ("+local" if cfg.get("build.dirty") == "true" else "")
+        tune, notes = "", []
+        if os.path.exists(stem + "_events.log"):
+            ev = open(stem + "_events.log", errors="replace").read()
+            m = re.search(r"tune=(\S+)", ev)
+            tune = m.group(1) if m else ""
+            for tag in ("WARN", "ERROR", "FAULT", "EXCEPTION", "SOFT_LIMIT", "STALL"):
+                n = ev.count(tag)
+                if n:
+                    notes.append("%s x%d" % (tag, n))
+        if rows == 0:
+            notes.insert(0, "EMPTY")
+        print("%-15s %-16s %7.1f %6d  %-26s %-18s %s" % (stamp, name[:16], secs, rows, code[:26] or "?", tune[:18], ", ".join(notes)))
+    if len(files) > 40:
+        print("... %d older runs" % (len(files) - 40))
+
+
 def main():
+    if "--list" in sys.argv:
+        rest = [a for a in sys.argv[1:] if a != "--list"]
+        return list_runs(rest[0] if rest else "logs/hub")
     pos = [a for i, a in enumerate(sys.argv[1:], 1)
            if not a.startswith("--") and not sys.argv[i - 1] in ("--cols", "--from", "--to", "--rows", "--events")]
     path = find_csv(pos[0] if pos else "logs/hub")

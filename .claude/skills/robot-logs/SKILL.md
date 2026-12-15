@@ -6,7 +6,8 @@ description: Pull and analyze BIOBUZZ flight-recorder telemetry from the robot (
 # Robot logs
 
 1. `python3 tools/deploy/auto_deploy.py logs` (wireless; laptop offline ~1 min). New files land in `logs/hub/`.
-2. Pick the run by timestamp + name (`<stamp>_<name>_loop.csv`, `_events.log`, `_config.txt`). Ask which run if unclear.
+2. `python3 -I tools/log_summary.py --list` shows every run (time, OpMode, duration, code version, tune tag,
+   warnings). Pick the run that matches the test the programmer describes, not just the newest. Ask if unclear.
 3. Match it to code with `logs/deploy_history.jsonl` (the deploy just before the log's timestamp).
 4. Start with `python3 -I tools/log_summary.py <loop.csv> --events --config` (never read a raw CSV;
    the tool gate blocks it). Narrow with `--cols`, `--from/--to`, `--rows`. Then go deeper:
