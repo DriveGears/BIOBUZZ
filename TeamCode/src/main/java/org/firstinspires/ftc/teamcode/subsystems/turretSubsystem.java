@@ -16,8 +16,10 @@ import org.firstinspires.ftc.teamcode.hardware.OdometryConfig;
 import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterAim;
 import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterCandidate;
 import org.firstinspires.ftc.teamcode.subsystems.turret.AimCalibration;
+import org.firstinspires.ftc.teamcode.subsystems.turret.DistanceFilter;
 import org.firstinspires.ftc.teamcode.subsystems.turret.EncoderHistory;
 import org.firstinspires.ftc.teamcode.subsystems.turret.LimelightPipeline;
+import org.firstinspires.ftc.teamcode.subsystems.turret.MotionDetector;
 import org.firstinspires.ftc.teamcode.subsystems.turret.OdometryTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TagGeometry;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretIndicator;
@@ -244,12 +246,8 @@ public class turretSubsystem {
      * direct target or learned-landmark correction. This does not gate the feeder.
      */
     public static double VISUAL_READY_MAX_AGE_MS = 250.0;
-    private static final long HOLD_AFTER_TARGET_LOSS_MS = 350;
     /** Includes the roughly 204-inch diagonal of the 12-foot field, plus measurement margin. */
-    private static final double MAX_DISTANCE_IN = 230.0;
-    private static final double DISTANCE_FILTER_ALPHA = 0.25;
-    /** Hold the last trusted range while a ball/transfer can shake or block the camera. */
-    private static final double DISTANCE_SHOT_FREEZE_MS = 300.0;
+    public static final double MAX_DISTANCE_IN = 230.0;
     /**
      * Ty range is responsive enough for RPM but too noisy to recompute horizontal
      * camera parallax directly every frame. Filter only the depth used for aiming.
@@ -257,10 +255,6 @@ public class turretSubsystem {
     private static final double AIM_DEPTH_FILTER_ALPHA_STILL = 0.12;
     private static final double AIM_DEPTH_FILTER_ALPHA_MOVING = 0.65;
     private static final double AIM_DEPTH_RESEED_DELTA_IN = 36.0;
-    /** A stationary robot cannot physically change range this far between vision frames. */
-    private static final double STATIONARY_DISTANCE_OUTLIER_IN = 12.0;
-    /** Even at full drive speed, a larger frame-to-frame jump is a bad edge-tag reading. */
-    private static final double MOVING_DISTANCE_OUTLIER_IN = 40.0;
     /** A persistent new target-tag range replaces a stale protected RPM range. */
     public static final int DISTANCE_RESEED_CONFIRM_FRAMES = 3;
     public static final double DISTANCE_RESEED_MATCH_IN = 10.0;
@@ -278,8 +272,9 @@ public class turretSubsystem {
     private final TurretIndicator indicator;
     private final AimCalibration aimCalibration = new AimCalibration();
     private final OdometryTracker odometry;
+    private final MotionDetector motion = new MotionDetector(this::event);
+    private final DistanceFilter distance = new DistanceFilter(this::event);
     private final double[] txHistory = new double[TX_MEDIAN_WINDOW];
-    private final double[] distanceHistory = new double[5];
 
     private boolean autoAimEnabled;
     private double manualPower;
@@ -306,15 +301,7 @@ public class turretSubsystem {
     private double lastTargetSeenMs = -1;
 
     private int txHistoryCount;
-    private int distanceHistoryCount;
     private double filteredTxDeg;
-    private double filteredDistanceIn;
-    private double pendingDistanceIn = Double.NaN;
-    private int pendingDistanceFrames;
-    private double rawDistanceIn = Double.NaN;
-    private boolean distanceInitialized;
-    private double lastTransferFeedMs = -1;
-    private boolean distanceFrozenAfterShot;
 
     private double lastRobotBearingDeg = Double.NaN;
 
@@ -374,7 +361,6 @@ public class turretSubsystem {
     private String fusPendingSource = "";
     private double fusMinusMeasTicks = Double.NaN;
     private double lastWrittenPower = Double.NaN;
-    private double stopCandidateSinceMs = -1, moveCandidateSinceMs = -1;
     private boolean targetClamped;
     private boolean targetWrapped;
     /** Stop selected while the requested bearing crosses the turret's unreachable sector. */
@@ -406,9 +392,6 @@ public class turretSubsystem {
     private double dbgP, dbgD, dbgStiction, dbgScale, dbgRawPower;
     private double dbgDesiredPower;
     private boolean dbgSaturated;
-    private double robotSpeedInPerSec;
-    private boolean robotStopped = true;
-    private double stoppedSinceMs = -1;
     private double autoAimOnMs = -1;
     private double readyAfterStopMs = Double.NaN;
     private double readyAfterEnableMs = Double.NaN;
@@ -455,7 +438,7 @@ public class turretSubsystem {
         readyAfterStopMs = Double.NaN;
         readyReported = false;
         event("AUTOAIM " + (enabled ? "ON" : "OFF") + " ticks=" + lastTicks
-                + " visible=" + targetVisible + " robotStopped=" + robotStopped);
+                + " visible=" + targetVisible + " motion.isStopped()=" + motion.isStopped());
         targetTicksInitialized = false;
         blindSectorHoldTicks = Double.NaN;
         resetNearTargetStallSafety();
@@ -529,9 +512,7 @@ public class turretSubsystem {
         dbgDtMs = dtSeconds * 1000.0;
         double dt = TurretMath.clamp(dtSeconds, 0.001, 0.100);
         double nowMs = clock.milliseconds();
-        if (robot.transfer.getPower() > 0.05) lastTransferFeedMs = nowMs;
-        distanceFrozenAfterShot = lastTransferFeedMs >= 0
-                && nowMs - lastTransferFeedMs < DISTANCE_SHOT_FREEZE_MS;
+        distance.updateShotFreeze(nowMs, robot.transfer.getPower() > 0.05);
         int currentTicks = robot.getTurretPositionTicks();
         lastTicks = currentTicks;
         hardLimitFault = currentTicks < MIN_TURRET_TICKS - HARD_LIMIT_OVERRUN_TICKS
@@ -548,7 +529,13 @@ public class turretSubsystem {
         }
         odometry.expireIfStale(nowMs);
         long t1 = System.nanoTime();
-        updateStoppedState(nowMs);
+        if (motion.update(nowMs, odometry)) {
+            readyAfterStopMs = Double.NaN;
+            readyReported = false;
+            event(String.format(java.util.Locale.US,
+                    "ROBOT_STOPPED ticks=%d visible=%s ready=%s visErr=%+.2f",
+                    lastTicks, targetVisible, aimReady, lastVisionErrorDeg));
+        }
         encoderHistory.save(nowMs, currentTicks);
         newFrameThisLoop = false;
         updateVision(nowMs, currentTicks);
@@ -621,36 +608,6 @@ public class turretSubsystem {
         odometryTrackingActive = trackingState == TrackingState.ODOMETRY;
     }
 
-    /** Stopped/moving state from Pinpoint with hysteresis + debounce, used to time "stop -> ready". */
-    private void updateStoppedState(double nowMs) {
-        if (!odometry.isRateValid()) return;
-        robotSpeedInPerSec = Math.hypot(odometry.getForwardVelocityInPerSec(), odometry.getLeftVelocityInPerSec());
-        double hr = Math.abs(Math.toDegrees(odometry.getHeadingRateRadPerSec()));
-        boolean stillNow = robotSpeedInPerSec < STOPPED_SPEED_IN_PER_S && hr < STOPPED_HEADING_DEG_PER_S;
-        boolean movingNow = robotSpeedInPerSec > MOVING_SPEED_IN_PER_S || hr > MOVING_HEADING_DEG_PER_S;
-
-        stopCandidateSinceMs = stillNow ? (stopCandidateSinceMs < 0 ? nowMs : stopCandidateSinceMs) : -1;
-        moveCandidateSinceMs = movingNow ? (moveCandidateSinceMs < 0 ? nowMs : moveCandidateSinceMs) : -1;
-
-        if (!robotStopped && stopCandidateSinceMs >= 0
-                && nowMs - stopCandidateSinceMs >= STOP_DEBOUNCE_MS) {
-            robotStopped = true;
-            // Credit the stop to when it really began, not after the debounce.
-            stoppedSinceMs = stopCandidateSinceMs;
-            readyAfterStopMs = Double.NaN;
-            readyReported = false;
-            event(String.format(java.util.Locale.US,
-                    "ROBOT_STOPPED ticks=%d visible=%s ready=%s visErr=%+.2f",
-                    lastTicks, targetVisible, aimReady, lastVisionErrorDeg));
-        } else if (robotStopped && moveCandidateSinceMs >= 0
-                && nowMs - moveCandidateSinceMs >= STOP_DEBOUNCE_MS) {
-            robotStopped = false;
-            stoppedSinceMs = -1;
-            event(String.format(java.util.Locale.US,
-                    "ROBOT_MOVING speed=%.1f in/s hdgRate=%.1f", robotSpeedInPerSec, hr));
-        }
-    }
-
     /**
      * Ready needs a recent visual correction, a stable source, and a settled
      * turret. Odometry keeps aiming through longer dropouts but is not allowed
@@ -691,15 +648,15 @@ public class turretSubsystem {
             if (autoAimOnMs >= 0 && Double.isNaN(readyAfterEnableMs)) {
                 readyAfterEnableMs = nowMs - autoAimOnMs;
             }
-            if (robotStopped && stoppedSinceMs >= 0 && Double.isNaN(readyAfterStopMs)) {
-                readyAfterStopMs = nowMs - stoppedSinceMs;
+            if (motion.isStopped() && motion.getStoppedSinceMs() >= 0 && Double.isNaN(readyAfterStopMs)) {
+                readyAfterStopMs = nowMs - motion.getStoppedSinceMs();
             }
             if (!readyReported) {
                 readyReported = true;
                 event(String.format(java.util.Locale.US,
                         "AIM_READY sinceEnable=%.0fms afterStop=%.0fms ticks=%d err=%+.2fdeg dist=%.1f",
                         autoAimOnMs >= 0 ? nowMs - autoAimOnMs : Double.NaN, readyAfterStopMs, currentTicks,
-                        lastVisionErrorDeg, filteredDistanceIn));
+                        lastVisionErrorDeg, distance.getFilteredIn()));
             }
         } else if (!aimReady && wasReady) {
             event(String.format(java.util.Locale.US,
@@ -911,11 +868,11 @@ public class turretSubsystem {
         r.put("aim_bank_switch_remaining_ms", getBankAimSwitchRemainingMs());
         r.put("vis_stable_frames", stableAimFrames);
         r.put("vis_geometry_ok", clusterGeometryValid);
-        r.put("vis_dist_raw_in", rawDistanceIn);
-        r.put("vis_dist_in", filteredDistanceIn);
-        r.put("vis_dist_pending_in", pendingDistanceIn);
-        r.put("vis_dist_pending_frames", pendingDistanceFrames);
-        r.put("vis_dist_frozen_for_shot", distanceFrozenAfterShot);
+        r.put("vis_dist_raw_in", distance.getRawIn());
+        r.put("vis_dist_in", distance.getFilteredIn());
+        r.put("vis_dist_pending_in", distance.getPendingIn());
+        r.put("vis_dist_pending_frames", distance.getPendingFrames());
+        r.put("vis_dist_frozen_for_shot", distance.isFrozenAfterShot());
         r.put("vis_fused_range_disagreement_in", getRangeDisagreementIn());
         r.put("vis_target_age_ms", Math.min(getTargetAgeMs(), 99999));
         r.put("vis_correction_age_ms", Math.min(getVisualCorrectionAgeMs(), 99999));
@@ -964,8 +921,8 @@ public class turretSubsystem {
         r.put("odo_vfwd", odometry.getForwardVelocityInPerSec());
         r.put("odo_vleft", odometry.getLeftVelocityInPerSec());
         r.put("odo_heading_rate", Math.toDegrees(odometry.getHeadingRateRadPerSec()));
-        r.put("odo_speed", robotSpeedInPerSec);
-        r.put("robot_stopped", robotStopped);
+        r.put("odo_speed", motion.getSpeedInPerSec());
+        r.put("robot_stopped", motion.isStopped());
         // Keep bearing_deg useful during vision loss: it is the current bearing
         // to the saved field point. Preserve the last raw vision bearing in its
         // own column so the two values cannot be mistaken for each other.
@@ -1084,9 +1041,9 @@ public class turretSubsystem {
         // own field-space residual + multi-frame confirmation. Reusing the heavily
         // protected RPM range here once left the anchor at 214 in while the live
         // target was 40-80 in away, so crossing the hive did not turn the turret
-        // toward the same physical point. RPM still uses filteredDistanceIn only.
-        double fusionDistanceIn = rawDistanceIn;
-        bankAimCorrectionDeg = bankAimCorrectionForDistance(filteredDistanceIn);
+        // toward the same physical point. RPM still uses distance.getFilteredIn() only.
+        double fusionDistanceIn = distance.getRawIn();
+        bankAimCorrectionDeg = bankAimCorrectionForDistance(distance.getFilteredIn());
         double calibratedBearingNowDeg = calibratedAimBearingDeg(
                 bearingAtCaptureDeg + dbgRobotMoveDeg)
                 + bankAimCorrectionDeg;
@@ -1097,7 +1054,7 @@ public class turretSubsystem {
         // currently selected for the shot. The edge correction is added later.
         // A feeding ball can briefly shake the camera or cover part of a tag.
         // Keep predicting from the last trusted field point during that window.
-        if (!distanceFrozenAfterShot) {
+        if (!distance.isFrozenAfterShot()) {
             double[] targetMeasurement = fieldMeasurementFromFrame(
                     captureTimeMs, bearingAtCaptureDeg, fusionDistanceIn);
             boolean accepted = updateFusionFromFieldMeasurement(
@@ -1144,80 +1101,7 @@ public class turretSubsystem {
             measuredDistanceIn = TagGeometry.estimateTagFloorForwardFromTy(
                     targetYDegrees, tagId, selectedClusterFirstId);
         }
-        rawDistanceIn = measuredDistanceIn;
-        if (measuredDistanceIn <= 0 || measuredDistanceIn >= MAX_DISTANCE_IN) {
-            clearDistancePending();
-            return;
-        }
-
-        // Do not allow shot vibration or a ball crossing the image to change RPM.
-        // The existing median history is preserved and resumes after the short hold.
-        if (distanceFrozenAfterShot) {
-            clearDistancePending();
-            return;
-        }
-
-        // If vision was absent while the robot crossed the field, the old close
-        // samples are no longer relevant. Re-seed from the newly reacquired CELL
-        // instead of letting the stationary outlier guard lock in the old 2900-RPM range.
-        if (targetAgeBeforeFrameMs > HOLD_AFTER_TARGET_LOSS_MS) {
-            distanceHistoryCount = 0;
-            distanceInitialized = false;
-            clearDistancePending();
-        }
-
-        // Reject a bad pose/vertical-angle result before it contaminates the median history.
-        // Cluster switches reset distanceInitialized, so a real jump to the other CELL still
-        // seeds immediately instead of being compared with the previous CELL's range.
-        double distanceOutlierLimitIn = robotStopped
-                ? STATIONARY_DISTANCE_OUTLIER_IN : MOVING_DISTANCE_OUTLIER_IN;
-        if (distanceInitialized
-                && Math.abs(measuredDistanceIn - filteredDistanceIn) > distanceOutlierLimitIn) {
-            boolean matchesPending = Double.isFinite(pendingDistanceIn)
-                    && Math.abs(measuredDistanceIn - pendingDistanceIn)
-                    <= Math.max(0, DISTANCE_RESEED_MATCH_IN);
-            if (!matchesPending) {
-                pendingDistanceIn = measuredDistanceIn;
-                pendingDistanceFrames = 1;
-            } else {
-                pendingDistanceFrames++;
-                double gain = 1.0 / pendingDistanceFrames;
-                pendingDistanceIn += gain * (measuredDistanceIn - pendingDistanceIn);
-            }
-            if (pendingDistanceFrames < Math.max(1, DISTANCE_RESEED_CONFIRM_FRAMES)) {
-                return;
-            }
-
-            double previousDistanceIn = filteredDistanceIn;
-            filteredDistanceIn = pendingDistanceIn;
-            distanceHistoryCount = 1;
-            distanceHistory[0] = filteredDistanceIn;
-            distanceInitialized = true;
-            clearDistancePending();
-            event(String.format(java.util.Locale.US,
-                    "DISTANCE_RESEED_CONFIRMED old=%.1f new=%.1f",
-                    previousDistanceIn, filteredDistanceIn));
-            return;
-        }
-
-        clearDistancePending();
-
-        double medianDistance = TurretMath.addAndMedian(
-                distanceHistory, distanceHistoryCount, measuredDistanceIn);
-        distanceHistoryCount = Math.min(distanceHistoryCount + 1, distanceHistory.length);
-
-        if (!distanceInitialized) {
-            filteredDistanceIn = medianDistance;
-            distanceInitialized = true;
-        } else {
-            filteredDistanceIn += DISTANCE_FILTER_ALPHA
-                    * (medianDistance - filteredDistanceIn);
-        }
-    }
-
-    private void clearDistancePending() {
-        pendingDistanceIn = Double.NaN;
-        pendingDistanceFrames = 0;
+        distance.update(measuredDistanceIn, motion.isStopped(), targetAgeBeforeFrameMs);
     }
 
     private static double wrapDeg(double d) {
@@ -1290,7 +1174,7 @@ public class turretSubsystem {
                 fusReseeds++;
                 event(String.format(java.util.Locale.US,
                         "FUSION_RESEED_CONFIRMED source=%s residDeg=%+.1f residIn=%.1f frames=%d speed=%.1f hdgRate=%.1f",
-                        source, fusResidDeg, fusResidIn, fusPendingFrames, robotSpeedInPerSec,
+                        source, fusResidDeg, fusResidIn, fusPendingFrames, motion.getSpeedInPerSec(),
                         Math.toDegrees(odometry.getHeadingRateRadPerSec())));
                 fusX = fusPendingX;
                 fusY = fusPendingY;
@@ -1876,7 +1760,7 @@ public class turretSubsystem {
                 && Double.isFinite(lastClusterTagPlaneDepthIn)
                 && Math.abs(measuredTagPlaneDepthIn - lastClusterTagPlaneDepthIn)
                 <= AIM_DEPTH_RESEED_DELTA_IN) {
-            double depthGain = robotStopped
+            double depthGain = motion.isStopped()
                     ? AIM_DEPTH_FILTER_ALPHA_STILL : AIM_DEPTH_FILTER_ALPHA_MOVING;
             aimTagPlaneDepthIn = lastClusterTagPlaneDepthIn
                     + depthGain * (measuredTagPlaneDepthIn - lastClusterTagPlaneDepthIn);
@@ -2058,10 +1942,7 @@ public class turretSubsystem {
         visionSolutionTimeMs = -1;
         visionSolutionBearingDeg = Double.NaN;
         txHistoryCount = 0;
-        distanceHistoryCount = 0;
-        distanceInitialized = false;
-        clearDistancePending();
-        rawDistanceIn = Double.NaN;
+        distance.reset();
         lastRobotBearingDeg = Double.NaN;
         if (!preserveFieldTarget) {
             fusValid = false;
@@ -2076,7 +1957,7 @@ public class turretSubsystem {
 
     public boolean hasTarget() { return targetVisible; }
     /** True once the selected target CELL tags have produced a trusted range. */
-    public boolean hasDistance() { return distanceInitialized; }
+    public boolean hasDistance() { return distance.isInitialized(); }
     public boolean hasFieldTargetMemory() { return fusValid; }
     public boolean hasHardLimitFault() { return hardLimitFault; }
     public boolean isAimReady() { return aimReady; }
@@ -2144,12 +2025,12 @@ public class turretSubsystem {
     public double getRequestedTargetTicks() { return dbgRequestedTargetTicks; }
     public boolean isClusterGeometryValid() { return clusterGeometryValid; }
     public double getFilteredTxDeg() { return filteredTxDeg; }
-    public double getDistanceIn() { return filteredDistanceIn; }
-    public double getRawDistanceIn() { return rawDistanceIn; }
-    public boolean isDistanceFrozenAfterShot() { return distanceFrozenAfterShot; }
+    public double getDistanceIn() { return distance.getFilteredIn(); }
+    public double getRawDistanceIn() { return distance.getRawIn(); }
+    public boolean isDistanceFrozenAfterShot() { return distance.isFrozenAfterShot(); }
     public double getRangeDisagreementIn() {
-        return distanceInitialized && Double.isFinite(fusDistanceIn)
-                ? filteredDistanceIn - fusDistanceIn : Double.NaN;
+        return distance.isInitialized() && Double.isFinite(fusDistanceIn)
+                ? distance.getFilteredIn() - fusDistanceIn : Double.NaN;
     }
     public boolean hasFusedDistance() {
         return ODOMETRY_FUSION_ENABLED && fusValid
@@ -2165,7 +2046,7 @@ public class turretSubsystem {
      * last trusted target-tag range until those target tags return.
      */
     public double getShooterDistanceIn() {
-        return filteredDistanceIn;
+        return distance.getFilteredIn();
     }
     public double getRobotForwardVelocityInPerSec() { return odometry.getForwardVelocityInPerSec(); }
     public double getRobotLeftVelocityInPerSec() { return odometry.getLeftVelocityInPerSec(); }
@@ -2203,8 +2084,8 @@ public class turretSubsystem {
     public double getReadyAfterStopMs() { return readyAfterStopMs; }
     public double getReadyAfterEnableMs() { return readyAfterEnableMs; }
     public double getUpdateMicros() { return dbgUpdateUs; }
-    public double getRobotSpeedInPerSec() { return robotSpeedInPerSec; }
-    public boolean isRobotStopped() { return robotStopped; }
+    public double getRobotSpeedInPerSec() { return motion.getSpeedInPerSec(); }
+    public boolean isRobotStopped() { return motion.isStopped(); }
     public double getAppliedPower() { return appliedPower; }
     public double getBatteryVolts() { return lastBatteryV; }
 
