@@ -26,8 +26,10 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.LandmarkTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.LimelightPipeline;
 import org.firstinspires.ftc.teamcode.subsystems.turret.MotionDetector;
 import org.firstinspires.ftc.teamcode.subsystems.turret.OdometryTracker;
+import org.firstinspires.ftc.teamcode.subsystems.turret.SoftLimits;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TagGeometry;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretIndicator;
+import org.firstinspires.ftc.teamcode.subsystems.turret.TurretMotorControl;
 import org.firstinspires.ftc.teamcode.subsystems.turret.VisionTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretMath;
 
@@ -261,7 +263,6 @@ public class turretSubsystem {
 
     private final Hardware robot;
     private final DcMotorEx turretMotor;
-    private final TurretPositionController positionController = new TurretPositionController();
     private final ElapsedTime clock = new ElapsedTime();
     private final EncoderHistory encoderHistory;
     private final LimelightPipeline pipeline;
@@ -276,9 +277,9 @@ public class turretSubsystem {
     private final LandmarkTracker landmarks;
     private final ClusterSelector selector = new ClusterSelector(this::onCellSwitch);
     private final VisionTracker vision;
+    private final TurretMotorControl motor;
 
     private boolean autoAimEnabled;
-    private double manualPower;
 
     /** True while a saved field-space hive is driving aim without live vision. */
     private boolean odometryTrackingActive;
@@ -288,36 +289,13 @@ public class turretSubsystem {
 
     private boolean aimReady;
 
-    private double targetTicks;
-    /** Reachable encoder representation of targetTicks, after wrapping/clamping. */
-    private double controlTargetTicks;
-    private double targetVelocityTicksPerSecond;
-    private boolean targetTicksInitialized;
-    private double appliedPower;
-    private double filteredMotorVelocityTicksPerSecond;
-    private boolean motorVelocityInitialized;
-    private double nearTargetStallSinceMs = -1;
-    private double nearTargetStallSetpointTicks = Double.NaN;
-    private boolean nearTargetStallHolding;
 
     // ---- diagnostics (read by logTo / events)
     private FlightRecorder rec;
     private int lastTicks;
-    private double rawMotorVelocityTps;
     private long loopCount;
     private double dbgDtMs;
     private double dbgOdoUs, dbgVisionUs, dbgControlUs, dbgUpdateUs;
-    private double lastWrittenPower = Double.NaN;
-    private boolean targetClamped;
-    private boolean targetWrapped;
-    /** Stop selected while the requested bearing crosses the turret's unreachable sector. */
-    private double blindSectorHoldTicks = Double.NaN;
-    /** Selected soft-stop exit while the target is inside the unreachable rear sector. */
-    private double dbgVisionMotionDeltaDeg;
-    private double dbgRequestedTargetTicks;
-    private double dbgP, dbgD, dbgStiction, dbgScale, dbgRawPower;
-    private double dbgDesiredPower;
-    private boolean dbgSaturated;
     private double autoAimOnMs = -1;
     private double readyAfterStopMs = Double.NaN;
     private double readyAfterEnableMs = Double.NaN;
@@ -363,6 +341,8 @@ public class turretSubsystem {
         parts.bankAim = bankAim;
         parts.aimCalibration = aimCalibration;
         vision = new VisionTracker(parts);
+        motor = new TurretMotorControl(turretMotor, vision, fusion, landmarks, odometry,
+                aimCalibration, this::event);
         indicator.write(LED_MANUAL_POSITION);
     }
 
@@ -383,27 +363,23 @@ public class turretSubsystem {
         readyReported = false;
         event("AUTOAIM " + (enabled ? "ON" : "OFF") + " ticks=" + lastTicks
                 + " visible=" + vision.isTargetVisible() + " robotStopped=" + motion.isStopped());
-        targetTicksInitialized = false;
-        blindSectorHoldTicks = Double.NaN;
-        resetNearTargetStallSafety();
+        motor.resetAim();
         vision.resetStableFrames();
         aimReady = false;
         resetMeasurementHistory(true);
     }
 
     public void setManualPower(double power) {
-        manualPower = TurretMath.clamp(power, -MAX_TURRET_POWER, MAX_TURRET_POWER);
+        motor.setManualPower(power);
     }
 
     public void setAlliance(Alliance alliance) {
         if (!selector.setAlliance(alliance)) return;
         bankAim.reset();
         vision.clearTarget();
-        targetTicksInitialized = false;
+        motor.resetAim();
         fusion.invalidate();
         landmarks.clear();
-        blindSectorHoldTicks = Double.NaN;
-        resetNearTargetStallSafety();
         fusion.clearPending();
         resetMeasurementHistory(false);
     }
@@ -412,7 +388,7 @@ public class turretSubsystem {
     private void onCellSwitch(int previousClusterFirstId, int newClusterFirstId) {
         landmarks.clear();
         bankAim.reset();
-        targetTicksInitialized = false;
+        motor.forgetTarget();
         // Keep the previous field point until the fusion accepts a consistent
         // replacement. Clearing it here made the turret forget the hive during
         // the exact transition where memory matters most.
@@ -428,9 +404,9 @@ public class turretSubsystem {
      * Convenience entry point for adding the turret to another TeleOp. This
      * also updates Pinpoint odometry and Limelight tracking internally.
      */
-    public void update(double dtSeconds, boolean autoAimEnabled, double manualPower) {
+    public void update(double dtSeconds, boolean autoAimEnabled, double manualPowerCommand) {
         setAutoAimEnabled(autoAimEnabled);
-        setManualPower(manualPower);
+        setManualPower(manualPowerCommand);
         update(dtSeconds);
     }
 
@@ -439,22 +415,13 @@ public class turretSubsystem {
      * Call only when the turret is at its intended forward/center position.
      */
     public void zeroAtCurrentPosition() {
-        turretMotor.setPower(0);
-        lastWrittenPower = 0;
+        motor.stopMotor();
         robot.setTurretCurrentPositionAsZero();
         // The saved hive is a field-space point, independent of encoder zero.
         // Reprocess vision immediately so no target from the old tick frame survives.
         hardLimitFault = false;
-        targetTicks = 0;
-        controlTargetTicks = 0;
-        targetVelocityTicksPerSecond = 0;
-        targetTicksInitialized = false;
-        blindSectorHoldTicks = Double.NaN;
-        resetNearTargetStallSafety();
-        appliedPower = 0;
-        manualPower = 0;
+        motor.resetAfterZero();
         encoderHistory.clear();
-        motorVelocityInitialized = false;
         landmarks.clear();
         resetMeasurementHistory(true);
     }
@@ -469,9 +436,8 @@ public class turretSubsystem {
         distance.updateShotFreeze(nowMs, robot.transfer.getPower() > 0.05);
         int currentTicks = robot.getTurretPositionTicks();
         lastTicks = currentTicks;
-        hardLimitFault = currentTicks < MIN_TURRET_TICKS - HARD_LIMIT_OVERRUN_TICKS
-                || currentTicks > MAX_TURRET_TICKS + HARD_LIMIT_OVERRUN_TICKS;
-        updateFilteredMotorVelocity();
+        hardLimitFault = SoftLimits.isHardLimitFault(currentTicks);
+        motor.updateFilteredVelocity();
 
         long t0 = System.nanoTime();
         if (odometry.update(loopCount)) {
@@ -497,9 +463,9 @@ public class turretSubsystem {
         long t2 = System.nanoTime();
 
         if (autoAimEnabled) {
-            applyAutomaticControl(nowMs, currentTicks);
+            motor.applyAutomatic(nowMs, currentTicks, trackingState);
         } else {
-            applyManualControl(currentTicks);
+            motor.applyManual(currentTicks);
         }
         updateReadyState(nowMs, currentTicks);
         indicator.update(autoAimEnabled, aimReady, trackingState);
@@ -586,8 +552,8 @@ public class turretSubsystem {
                 || ((trackingState == TrackingState.ODOMETRY || briefVisionDropout)
                 && stableVisualRecent);
         boolean settled = !autoAimEnabled
-                || (Math.abs(controlTargetTicks - currentTicks) <= READY_POSITION_TOL_TICKS
-                && Math.abs(filteredMotorVelocityTicksPerSecond) <= READY_MAX_VELOCITY_TPS);
+                || (Math.abs(motor.getControlTargetTicks() - currentTicks) <= READY_POSITION_TOL_TICKS
+                && Math.abs(motor.getFilteredVelocityTps()) <= READY_MAX_VELOCITY_TPS);
         double lastVisualCorrectionMs = Math.max(vision.getLastTargetSeenMs(), landmarks.getLastAssistMs());
         boolean visualCorrectionRecent = lastVisualCorrectionMs >= 0
                 && nowMs - lastVisualCorrectionMs <= Math.max(0, VISUAL_READY_MAX_AGE_MS);
@@ -596,7 +562,7 @@ public class turretSubsystem {
         // The transfer remains driver-owned, but the LED/telemetry must not claim
         // that an unreachable target is ready to shoot.
         aimReady = targetKnown && sourceStable && settled && visualCorrectionRecent
-                && !targetClamped;
+                && !motor.isTargetClamped();
         if (aimReady && !wasReady && autoAimEnabled) {
             if (autoAimOnMs >= 0 && Double.isNaN(readyAfterEnableMs)) {
                 readyAfterEnableMs = nowMs - autoAimOnMs;
@@ -614,8 +580,8 @@ public class turretSubsystem {
         } else if (!aimReady && wasReady) {
             event(String.format(java.util.Locale.US,
                     "AIM_LOST visible=%s visErr=%+.2f posErr=%+.1f vel=%+.0f",
-                    vision.isTargetVisible(), vision.getLastVisionErrorDeg(), controlTargetTicks - currentTicks,
-                    filteredMotorVelocityTicksPerSecond));
+                    vision.isTargetVisible(), vision.getLastVisionErrorDeg(), motor.getControlTargetTicks() - currentTicks,
+                    motor.getFilteredVelocityTps()));
         }
     }
 
@@ -629,27 +595,27 @@ public class turretSubsystem {
                     + trackingState + " (" + trackingStateReason + ")");
             lastTrackingStateForEvents = trackingState;
         }
-        if (targetClamped != lastClampedForEvents) {
-            lastClampedForEvents = targetClamped;
+        if (motor.isTargetClamped() != lastClampedForEvents) {
+            lastClampedForEvents = motor.isTargetClamped();
             double eventBearingDeg = Double.isFinite(fusion.getBearingDeg())
                     ? fusion.getBearingDeg() : vision.getLastRobotBearingDeg();
             double firstLimitDeg = MIN_TURRET_TICKS
                     / (AIM_DIRECTION_SIGN * TICKS_PER_DEGREE);
             double secondLimitDeg = MAX_TURRET_TICKS
                     / (AIM_DIRECTION_SIGN * TICKS_PER_DEGREE);
-            event(targetClamped ? String.format(java.util.Locale.US,
+            event(motor.isTargetClamped() ? String.format(java.util.Locale.US,
                     "TARGET_OUT_OF_RANGE bearing=%.1f deg reachable=[%.1f, %.1f] deg; turn robot toward hive",
                     eventBearingDeg,
                     Math.min(firstLimitDeg, secondLimitDeg),
                     Math.max(firstLimitDeg, secondLimitDeg))
                     : "TARGET_IN_RANGE");
         }
-        if (targetWrapped != lastWrappedForEvents) {
-            lastWrappedForEvents = targetWrapped;
-            if (targetWrapped) {
+        if (motor.isTargetWrapped() != lastWrappedForEvents) {
+            lastWrappedForEvents = motor.isTargetWrapped();
+            if (motor.isTargetWrapped()) {
                 event(String.format(java.util.Locale.US,
                         "TARGET_WRAPPED requested=%+.1f ticks resolved=%+.1f ticks",
-                        dbgRequestedTargetTicks, controlTargetTicks));
+                        motor.getRequestedTargetTicks(), motor.getControlTargetTicks()));
             }
         }
         boolean atLimit = currentTicks <= MIN_TURRET_TICKS || currentTicks >= MAX_TURRET_TICKS;
@@ -751,27 +717,27 @@ public class turretSubsystem {
         r.put("tur_ticks", lastTicks);
         r.put("tur_raw_encoder_ticks", robot.getTurretRawEncoderTicks());
         r.put("tur_zero_offset_ticks", robot.getTurretEncoderZeroTicks());
-        r.put("tur_target_ticks", targetTicks);
-        r.put("tur_control_target_ticks", controlTargetTicks);
-        r.put("tur_requested_target_ticks", dbgRequestedTargetTicks);
-        r.put("tur_target_wrapped", targetWrapped);
-        r.put("tur_pos_err", controlTargetTicks - lastTicks);
-        r.put("tur_vel_filt", filteredMotorVelocityTicksPerSecond);
-        r.put("tur_vel_raw", rawMotorVelocityTps);
-        r.put("tur_tgt_vel", targetVelocityTicksPerSecond);
-        r.put("tur_power", appliedPower);
-        r.put("tur_manual_power", manualPower);
-        r.put("tur_p", dbgP);
-        r.put("tur_d", dbgD);
+        r.put("tur_target_ticks", motor.getTargetTicks());
+        r.put("tur_control_target_ticks", motor.getControlTargetTicks());
+        r.put("tur_requested_target_ticks", motor.getRequestedTargetTicks());
+        r.put("tur_target_wrapped", motor.isTargetWrapped());
+        r.put("tur_pos_err", motor.getControlTargetTicks() - lastTicks);
+        r.put("tur_vel_filt", motor.getFilteredVelocityTps());
+        r.put("tur_vel_raw", motor.getRawVelocityTps());
+        r.put("tur_tgt_vel", motor.getTargetVelocityTicksPerSecond());
+        r.put("tur_power", motor.getAppliedPower());
+        r.put("tur_manual_power", motor.getManualPower());
+        r.put("tur_p", motor.getP());
+        r.put("tur_d", motor.getD());
         // Retained as zero-valued columns so older log-analysis sheets still import.
         r.put("tur_kv", 0);
         r.put("tur_i", 0);
-        r.put("tur_stiction", dbgStiction);
-        r.put("tur_near_stall_hold", nearTargetStallHolding);
-        r.put("tur_prox_scale", dbgScale);
-        r.put("tur_raw_power", dbgRawPower);
-        r.put("tur_desired_power", dbgDesiredPower);
-        r.put("tur_saturated", dbgSaturated);
+        r.put("tur_stiction", motor.getStiction());
+        r.put("tur_near_stall_hold", motor.isStallHolding());
+        r.put("tur_prox_scale", motor.getScale());
+        r.put("tur_raw_power", motor.getRawPower());
+        r.put("tur_desired_power", motor.getDesiredPower());
+        r.put("tur_saturated", motor.isSaturated());
         r.put("tur_current_a", lastCurrentA);
         r.put("batt_v", lastBatteryV);
         r.put("tur_led_enabled", robot.isShooterIndicatorEnabled());
@@ -804,7 +770,7 @@ public class turretSubsystem {
         r.put("vis_ticks_at_capture", vision.getTicksAtCapture());
         r.put("vis_turret_move_deg", vision.getTurretMoveDeg());
         r.put("vis_robot_move_deg", vision.getRobotMoveDeg());
-        r.put("vis_motion_delta_deg", dbgVisionMotionDeltaDeg);
+        r.put("vis_motion_delta_deg", motor.getVisionMotionDeltaDeg());
         r.put("vis_gain", vision.getGain());
         r.put("vis_measured_target_ticks", vision.getMeasuredTargetTicks());
         r.put("aim_raw_bearing_deg", vision.getRawBearingDeg());
@@ -859,14 +825,14 @@ public class turretSubsystem {
         r.put("fus_dist_in", fusion.getDistanceIn());
         r.put("fus_target_ticks", fusion.getTargetTicks());
         r.put("fus_minus_meas_ticks", vision.isNewFrameThisLoop() ? fusion.getMinusMeasTicks() : Double.NaN);
-        r.put("fus_minus_setpoint_ticks", fusion.isValid() ? fusion.getTargetTicks() - targetTicks : Double.NaN);
+        r.put("fus_minus_setpoint_ticks", fusion.isValid() ? fusion.getTargetTicks() - motor.getTargetTicks() : Double.NaN);
         r.put("fus_rate_dps", fusion.getRateDps());
         r.put("fus_prediction_lead_deg", fusion.getPredictionLeadDeg());
         r.put("landmark_active", landmarks.isActive());
         r.put("landmark_source_cluster", landmarks.getSourceClusterFirstId());
         r.put("landmark_stable_frames", landmarks.getStableFrames());
         r.put("landmark_link_count", getLandmarkLinkCount());
-        r.put("tur_target_clamped", targetClamped);
+        r.put("tur_target_clamped", motor.isTargetClamped());
         r.put("tur_hard_limit_fault", hardLimitFault);
         r.put("odo_x_in", odometry.getFieldXIn());
         r.put("odo_y_in", odometry.getFieldYIn());
@@ -895,246 +861,6 @@ public class turretSubsystem {
      */
     private double calibratedAimBearingDeg(double rawBearingDeg) {
         return aimCalibration.calibratedBearingDeg(rawBearingDeg);
-    }
-
-    private void applyAutomaticControl(double nowMs, int currentTicks) {
-        if (!targetTicksInitialized) targetTicks = currentTicks;
-        dbgVisionMotionDeltaDeg = 0;
-
-        if (trackingState == TrackingState.FAULT) {
-            targetTicks = currentTicks;
-            targetTicksInitialized = true;
-            targetVelocityTicksPerSecond = 0;
-            controlTargetTicks = currentTicks;
-            appliedPower = 0;
-            writePower(0);
-            return;
-        }
-
-        if (trackingState == TrackingState.VISION
-                && Double.isFinite(vision.getVisionTargetTicks())) {
-            targetTicks = vision.getVisionTargetTicks();
-            targetTicksInitialized = true;
-            targetVelocityTicksPerSecond = 0;
-            if (vision.isDirectVisionFusionTrusted() && odometry.isMotionActive()
-                    && vision.getVisionSolutionTimeMs() >= 0 && Double.isFinite(vision.getVisionSolutionBearingDeg())) {
-                double solutionAgeSeconds = TurretMath.clamp((nowMs - vision.getVisionSolutionTimeMs()) / 1000.0,
-                        0, MAX_RESULT_AGE_MS / 1000.0);
-                dbgVisionMotionDeltaDeg = fusion.getRateDps() * solutionAgeSeconds + fusion.getPredictionLeadDeg();
-                targetTicks += AIM_DIRECTION_SIGN * TICKS_PER_DEGREE
-                        * (calibratedAimBearingDeg(vision.getVisionSolutionBearingDeg() + dbgVisionMotionDeltaDeg)
-                        - calibratedAimBearingDeg(vision.getVisionSolutionBearingDeg()));
-                targetVelocityTicksPerSecond = AIM_DIRECTION_SIGN
-                        * TurretMath.clamp(fusion.getRateDps(), -MAX_TARGET_RATE_DEG_PER_SEC, MAX_TARGET_RATE_DEG_PER_SEC)
-                        * TICKS_PER_DEGREE;
-            }
-        } else if (ODOMETRY_FUSION_ENABLED
-                && (trackingState == TrackingState.LANDMARK
-                || trackingState == TrackingState.ODOMETRY)
-                && Double.isFinite(fusion.getTargetTicks())) {
-            targetTicks = fusion.getTargetTicks();
-            double lastVisualMs = Math.max(vision.getLastTargetSeenMs(), landmarks.getLastAssistMs());
-            boolean recentVisualCorrection = lastVisualMs >= 0
-                    && nowMs - lastVisualMs <= Math.max(0, VISUAL_READY_MAX_AGE_MS);
-            if (trackingState == TrackingState.ODOMETRY && !recentVisualCorrection) {
-                targetTicks = AIM_DIRECTION_SIGN * fusion.getBearingDeg() * TICKS_PER_DEGREE;
-            }
-            targetTicksInitialized = true;
-            targetVelocityTicksPerSecond = !odometry.isMotionActive() ? 0 : AIM_DIRECTION_SIGN
-                    * TurretMath.clamp(fusion.getRateDps(),
-                    -MAX_TARGET_RATE_DEG_PER_SEC, MAX_TARGET_RATE_DEG_PER_SEC)
-                    * TICKS_PER_DEGREE;
-        } else {
-            targetVelocityTicksPerSecond = 0;
-        }
-
-        dbgRequestedTargetTicks = targetTicks;
-        controlTargetTicks = resolveTargetTicksWithinLimits(
-                dbgRequestedTargetTicks, currentTicks);
-        targetWrapped = TurretMath.isEquivalentRevolution(
-                dbgRequestedTargetTicks, controlTargetTicks)
-                && Math.abs(controlTargetTicks - dbgRequestedTargetTicks) > 1e-6;
-        targetClamped = !targetWrapped
-                && Math.abs(controlTargetTicks - dbgRequestedTargetTicks) > 1e-6;
-        if (targetClamped) targetVelocityTicksPerSecond = 0;
-        double positionError = controlTargetTicks - currentTicks;
-
-        dbgP = dbgD = dbgStiction = dbgRawPower = dbgDesiredPower = 0;
-        dbgScale = 1;
-        dbgSaturated = false;
-        boolean stallSafetyHolding = updateNearTargetStallSafety(positionError, nowMs);
-        if (stallSafetyHolding) {
-            appliedPower = 0;
-        } else {
-            TurretPositionController.Output output = positionController.calculate(
-                    positionError,
-                    targetVelocityTicksPerSecond,
-                    filteredMotorVelocityTicksPerSecond,
-                    POSITION_KP,
-                    VELOCITY_KD,
-                    STATIC_FRICTION_POWER,
-                    POSITION_TOLERANCE_TICKS);
-            dbgP = output.proportional;
-            dbgD = output.damping;
-            dbgStiction = output.staticFriction;
-            dbgRawPower = output.power;
-            appliedPower = MOTOR_DIRECTION_SIGN * output.power;
-        }
-        dbgDesiredPower = appliedPower;
-        dbgSaturated = Math.abs(appliedPower) > MAX_TURRET_POWER;
-        appliedPower = limitAtSoftStops(
-                TurretMath.clamp(appliedPower, -MAX_TURRET_POWER, MAX_TURRET_POWER), currentTicks);
-        writePower(appliedPower);
-    }
-
-    /** Stops a near-target mechanical stall, but retries when the requested aim moves. */
-    private boolean updateNearTargetStallSafety(double positionError, double nowMs) {
-        double absError = Math.abs(positionError);
-        if (nearTargetStallHolding) {
-            boolean setpointMoved = Math.abs(
-                    controlTargetTicks - nearTargetStallSetpointTicks)
-                    >= NEAR_TARGET_STALL_RETRY_DELTA_TICKS;
-            if (!setpointMoved && absError > POSITION_TOLERANCE_TICKS
-                    && absError <= NEAR_TARGET_STALL_WINDOW_TICKS) {
-                return true;
-            }
-            resetNearTargetStallSafety();
-        }
-
-        boolean nearlyStalled = absError > POSITION_TOLERANCE_TICKS
-                && absError <= NEAR_TARGET_STALL_WINDOW_TICKS
-                && Math.abs(targetVelocityTicksPerSecond) < 2.0
-                && Math.abs(filteredMotorVelocityTicksPerSecond)
-                <= NEAR_TARGET_STALL_MAX_VELOCITY_TPS;
-        if (!nearlyStalled) {
-            nearTargetStallSinceMs = -1;
-            nearTargetStallSetpointTicks = Double.NaN;
-            return false;
-        }
-        if (nearTargetStallSinceMs < 0
-                || Math.abs(controlTargetTicks - nearTargetStallSetpointTicks)
-                >= NEAR_TARGET_STALL_RETRY_DELTA_TICKS) {
-            nearTargetStallSinceMs = nowMs;
-            nearTargetStallSetpointTicks = controlTargetTicks;
-            return false;
-        }
-        if (nowMs - nearTargetStallSinceMs < NEAR_TARGET_STALL_TIMEOUT_MS) {
-            return false;
-        }
-
-        nearTargetStallHolding = true;
-        event(String.format(java.util.Locale.US,
-                "NEAR_TARGET_STALL_HOLD error=%+.1f target=%.1f ticks=%d",
-                positionError, controlTargetTicks, lastTicks));
-        return true;
-    }
-
-    private void resetNearTargetStallSafety() {
-        nearTargetStallSinceMs = -1;
-        nearTargetStallSetpointTicks = Double.NaN;
-        nearTargetStallHolding = false;
-    }
-
-    private void updateFilteredMotorVelocity() {
-        double rawVelocity = turretMotor.getVelocity();
-        rawMotorVelocityTps = rawVelocity;
-        if (!motorVelocityInitialized) {
-            filteredMotorVelocityTicksPerSecond = rawVelocity;
-            motorVelocityInitialized = true;
-            return;
-        }
-        filteredMotorVelocityTicksPerSecond += MOTOR_VELOCITY_FILTER_ALPHA
-                * (rawVelocity - filteredMotorVelocityTicksPerSecond);
-    }
-
-    private void applyManualControl(int currentTicks) {
-        dbgVisionMotionDeltaDeg = 0;
-        targetTicksInitialized = false;
-        blindSectorHoldTicks = Double.NaN;
-        resetNearTargetStallSafety();
-        dbgP = dbgD = dbgStiction = dbgRawPower = 0;
-        dbgDesiredPower = manualPower;
-        dbgScale = 1;
-        appliedPower = limitAtSoftStops(manualPower, currentTicks);
-        targetClamped = false;
-        targetWrapped = false;
-        dbgRequestedTargetTicks = currentTicks;
-        controlTargetTicks = currentTicks;
-        writePower(appliedPower);
-    }
-
-    /** Every setPower is a ~1-2 ms hub command; skip it when nothing meaningful changed. */
-    private void writePower(double power) {
-        if (Double.isNaN(lastWrittenPower)
-                || Math.abs(power - lastWrittenPower) > 0.004
-                || (power == 0) != (lastWrittenPower == 0)) {
-            turretMotor.setPower(power);
-            lastWrittenPower = power;
-        }
-    }
-
-    private double limitAtSoftStops(double power, int currentTicks) {
-        double tickDirection = MOTOR_DIRECTION_SIGN * power;
-        // Beyond a hard limit, block outward power but still allow a slow manual
-        // recovery toward the legal range. Automatic control remains disabled.
-        if (currentTicks < MIN_TURRET_TICKS - HARD_LIMIT_OVERRUN_TICKS) {
-            return tickDirection > 0 ? power : 0;
-        }
-        if (currentTicks > MAX_TURRET_TICKS + HARD_LIMIT_OVERRUN_TICKS) {
-            return tickDirection < 0 ? power : 0;
-        }
-        if (currentTicks >= MAX_TURRET_TICKS && tickDirection > 0) return 0;
-        if (currentTicks <= MIN_TURRET_TICKS && tickDirection < 0) return 0;
-        return power;
-    }
-
-    /**
-     * Maps an angular target to the closest equivalent encoder target inside
-     * the physical soft stops. If no equivalent revolution is reachable, clamp
-     * to the nearest numeric stop. This is intentionally simple: a target just
-     * past -100 must become -100, never the opposite +400 stop.
-     */
-    private double resolveTargetTicksWithinLimits(
-            double requestedTicks, double currentTicks) {
-        if (!Double.isFinite(requestedTicks)) {
-            blindSectorHoldTicks = Double.NaN;
-            return TurretMath.clamp(currentTicks, MIN_TURRET_TICKS, MAX_TURRET_TICKS);
-        }
-        double revolution = Math.abs(TURRET_TICKS_PER_REVOLUTION);
-        if (revolution < 1e-6) {
-            blindSectorHoldTicks = Double.NaN;
-            return TurretMath.clamp(requestedTicks, MIN_TURRET_TICKS, MAX_TURRET_TICKS);
-        }
-
-        long firstTurn = (long) Math.ceil(
-                (MIN_TURRET_TICKS - requestedTicks) / revolution);
-        long lastTurn = (long) Math.floor(
-                (MAX_TURRET_TICKS - requestedTicks) / revolution);
-        if (firstTurn <= lastTurn) {
-            blindSectorHoldTicks = Double.NaN;
-            double best = requestedTicks + firstTurn * revolution;
-            double bestTravel = Math.abs(best - currentTicks);
-            for (long turn = firstTurn + 1; turn <= lastTurn; turn++) {
-                double candidate = requestedTicks + turn * revolution;
-                double travel = Math.abs(candidate - currentTicks);
-                if (travel < bestTravel) {
-                    best = candidate;
-                    bestTravel = travel;
-                }
-            }
-            return best;
-        }
-
-        // No equivalent angle is physically reachable: the target is behind
-        // the turret's cable-safe sector. Select the nearest numeric stop once
-        // and hold it through the bearing's +/-360 representation change. This
-        // prevents +MAX <-> MIN command flips while retaining full odometry
-        // tracking as soon as the target re-enters the reachable sector.
-        if (!Double.isFinite(blindSectorHoldTicks)) {
-            blindSectorHoldTicks = TurretMath.clamp(
-                    requestedTicks, MIN_TURRET_TICKS, MAX_TURRET_TICKS);
-        }
-        return blindSectorHoldTicks;
     }
 
     private void resetMeasurementHistory(boolean preserveFieldTarget) {
@@ -1175,9 +901,7 @@ public class turretSubsystem {
     public double getTotalAimOffsetDeg() { return aimCalibration.getTotalOffsetDeg(); }
     /** Re-seeds vision/fusion after a camera, tag, bank, or pivot geometry change. */
     public void refreshAimCalibration() {
-        targetTicksInitialized = false;
-        blindSectorHoldTicks = Double.NaN;
-        resetNearTargetStallSafety();
+        motor.resetAim();
         bankAim.reset();
         landmarks.clear();
         fusion.clearPending();
@@ -1195,9 +919,9 @@ public class turretSubsystem {
     public double getTargetBearingRateDegPerSec() { return fusion.getRateDps(); }
     public double getFieldTargetXIn() { return fusion.isValid() ? fusion.getX() : Double.NaN; }
     public double getFieldTargetYIn() { return fusion.isValid() ? fusion.getY() : Double.NaN; }
-    public boolean isTargetClamped() { return targetClamped; }
-    public boolean isTargetWrapped() { return targetWrapped; }
-    public double getRequestedTargetTicks() { return dbgRequestedTargetTicks; }
+    public boolean isTargetClamped() { return motor.isTargetClamped(); }
+    public boolean isTargetWrapped() { return motor.isTargetWrapped(); }
+    public double getRequestedTargetTicks() { return motor.getRequestedTargetTicks(); }
     public boolean isClusterGeometryValid() { return aimCalculator.isGeometryValid(); }
     public double getFilteredTxDeg() { return vision.getFilteredTxDeg(); }
     public double getDistanceIn() { return distance.getFilteredIn(); }
@@ -1249,26 +973,24 @@ public class turretSubsystem {
     public int getCurrentTicks() { return lastTicks; }
     public int getRawEncoderTicks() { return robot.getTurretRawEncoderTicks(); }
     public int getEncoderZeroTicks() { return robot.getTurretEncoderZeroTicks(); }
-    public double getTargetTicks() { return controlTargetTicks; }
+    public double getTargetTicks() { return motor.getControlTargetTicks(); }
     public double getPositionErrorTicks() {
-        return controlTargetTicks - lastTicks;
+        return motor.getControlTargetTicks() - lastTicks;
     }
     public double getFilteredMotorVelocityTicksPerSecond() {
-        return filteredMotorVelocityTicksPerSecond;
+        return motor.getFilteredVelocityTps();
     }
     public double getReadyAfterStopMs() { return readyAfterStopMs; }
     public double getReadyAfterEnableMs() { return readyAfterEnableMs; }
     public double getUpdateMicros() { return dbgUpdateUs; }
     public double getRobotSpeedInPerSec() { return motion.getSpeedInPerSec(); }
     public boolean isRobotStopped() { return motion.isStopped(); }
-    public double getAppliedPower() { return appliedPower; }
+    public double getAppliedPower() { return motor.getAppliedPower(); }
     public double getBatteryVolts() { return lastBatteryV; }
 
     public void stop() {
-        turretMotor.setPower(0);
-        lastWrittenPower = 0;
-        blindSectorHoldTicks = Double.NaN;
-        resetNearTargetStallSafety();
+        motor.stopMotor();
+        motor.clearHolds();
         indicator.write(LED_MANUAL_POSITION);
         pipeline.stop();
     }
