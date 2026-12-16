@@ -16,7 +16,7 @@ import java.util.Deque;
 import java.util.Locale;
 
 /**
- * Turret auto-aim: visionSubsystem finds our alliance's upward CELL; this class turns
+ * Turret auto-aim: VisionSubsystem finds our alliance's upward CELL; this class turns
  * that into a turret setpoint (with capture-time latency compensation) and, when the
  * tags drop out, tracks a remembered field point with Pinpoint odometry.
  *
@@ -131,7 +131,7 @@ public class turretSubsystem {
     private final ElapsedTime clock = new ElapsedTime();
     private final Deque<double[]> encoderHistory = new ArrayDeque<>();
     private final Deque<double[]> poseHistory = new ArrayDeque<>();
-    private final visionSubsystem vision;
+    private final VisionSubsystem vision;
     private FlightRecorder rec;
 
     private boolean autoAimEnabled;
@@ -219,7 +219,7 @@ public class turretSubsystem {
         turretMotor = robot.turret;
         turretMotor.setPower(0);
         clock.reset();
-        vision = new visionSubsystem(robot);
+        vision = new VisionSubsystem(robot);
         writeIndicatorPosition(LED_MANUAL_POSITION);
     }
 
@@ -636,7 +636,7 @@ public class turretSubsystem {
         }
         double[] bd = bearingDistanceTo(new double[]{robotXIn, robotYIn, robotHeadingRad},
                 fieldTargetXIn, fieldTargetYIn);
-        if (!(bd[1] >= 1.0 && bd[1] <= visionSubsystem.MAX_DISTANCE_IN)) {
+        if (!(bd[1] >= 1.0 && bd[1] <= VisionSubsystem.MAX_DISTANCE_IN)) {
             fusRateDps = 0;
             return;
         }
@@ -977,7 +977,7 @@ public class turretSubsystem {
         m.put("turret.TURRET_PIVOT_FORWARD_IN", String.valueOf(OdometryConfig.TURRET_PIVOT_FORWARD_IN));
         m.put("turret.TURRET_PIVOT_LEFT_IN", String.valueOf(OdometryConfig.TURRET_PIVOT_LEFT_IN));
         // Every OpMode logs turretSubsystem.configSnapshot(), so vision rides along here.
-        m.putAll(visionSubsystem.configSnapshot());
+        m.putAll(VisionSubsystem.configSnapshot());
         return m;
     }
 
@@ -1023,9 +1023,9 @@ public class turretSubsystem {
         r.put("vis_measured_target_ticks", visionTargetTicks);
         r.put("vis_stable_frames", stableAimFrames);
         r.put("aim_total_offset_deg", getTotalAimOffsetDeg());
-        r.put("aim_cell_face_deg", lastFaceAngleDeg);
-        r.put("aim_launch_corr_deg", getLaunchAngleCorrectionDeg());
-        r.put("aim_cell_normal_deg", cellNormalValid ? Math.toDegrees(cellNormalFieldRad) : Double.NaN);
+        r.put("tur_cell_face_deg", lastFaceAngleDeg);
+        r.put("tur_launch_corr_deg", getLaunchAngleCorrectionDeg());
+        r.put("tur_cell_normal_deg", cellNormalValid ? Math.toDegrees(cellNormalFieldRad) : Double.NaN);
         r.put("aim_ready", aimReady);
         r.put("aim_source", trackingState.ordinal());
 
@@ -1065,7 +1065,7 @@ public class turretSubsystem {
 
     // ========================= GETTERS =========================
 
-    public visionSubsystem getVision() { return vision; }
+    public VisionSubsystem getVision() { return vision; }
     public boolean hasTarget() { return vision.hasTarget(); }
     public boolean hasDistance() { return vision.hasDistance(); }
     /** Range for the shooter RPM table; holds the last target-tag range while tags are hidden. */

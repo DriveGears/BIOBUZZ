@@ -4,7 +4,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.hardware.OdometryConfig;
 import org.firstinspires.ftc.teamcode.subsystems.FlightRecorder;
 import org.firstinspires.ftc.teamcode.subsystems.turretSubsystem;
-import org.firstinspires.ftc.teamcode.subsystems.visionSubsystem;
+import org.firstinspires.ftc.teamcode.subsystems.VisionSubsystem;
 
 /**
  * Live aim-calibration menu shared by the test OpModes (turretTest, ShooterRpmTester).
@@ -113,9 +113,9 @@ final class AimTuner {
         switch (s) {
             case FINAL_AIM_OFFSET_DEG: return turret.getTotalAimOffsetDeg();
             case LAUNCH_ANGLE_FUDGE_FACTOR: return turretSubsystem.LAUNCH_ANGLE_FUDGE_FACTOR;
-            case CAMERA_HEIGHT_IN: return visionSubsystem.CAMERA_HEIGHT_IN;
-            case CAMERA_UP_ANGLE_DEG: return visionSubsystem.CAMERA_UP_ANGLE_DEG;
-            case DEFAULT_TAG_HEIGHT_IN: return visionSubsystem.DEFAULT_TAG_HEIGHT_IN;
+            case CAMERA_HEIGHT_IN: return VisionSubsystem.CAMERA_HEIGHT_IN;
+            case CAMERA_UP_ANGLE_DEG: return VisionSubsystem.CAMERA_UP_ANGLE_DEG;
+            case DEFAULT_TAG_HEIGHT_IN: return VisionSubsystem.DEFAULT_TAG_HEIGHT_IN;
             case TURRET_PIVOT_FORWARD_IN: return OdometryConfig.TURRET_PIVOT_FORWARD_IN;
             case TURRET_PIVOT_LEFT_IN: return OdometryConfig.TURRET_PIVOT_LEFT_IN;
             default: throw new IllegalArgumentException("Unknown calibration " + s);
@@ -131,13 +131,13 @@ final class AimTuner {
                 turretSubsystem.LAUNCH_ANGLE_FUDGE_FACTOR = clamp(value, -0.50, 0.50);
                 break;
             case CAMERA_HEIGHT_IN:
-                visionSubsystem.CAMERA_HEIGHT_IN = clamp(value, 1, 40);
+                VisionSubsystem.CAMERA_HEIGHT_IN = clamp(value, 1, 40);
                 break;
             case CAMERA_UP_ANGLE_DEG:
-                visionSubsystem.CAMERA_UP_ANGLE_DEG = clamp(value, -20, 80);
+                VisionSubsystem.CAMERA_UP_ANGLE_DEG = clamp(value, -20, 80);
                 break;
             case DEFAULT_TAG_HEIGHT_IN:
-                visionSubsystem.DEFAULT_TAG_HEIGHT_IN = clamp(value, 1, 100);
+                VisionSubsystem.DEFAULT_TAG_HEIGHT_IN = clamp(value, 1, 100);
                 break;
             case TURRET_PIVOT_FORWARD_IN:
                 OdometryConfig.TURRET_PIVOT_FORWARD_IN = clamp(value, -24, 24);

@@ -18,7 +18,7 @@ import java.util.Locale;
  * turret angle and odometry to turn this into an aim setpoint.
  */
 @Config
-public class visionSubsystem {
+public class VisionSubsystem {
 
     public static final int APRILTAG_PIPELINE = 1;
 
@@ -88,7 +88,7 @@ public class visionSubsystem {
     private boolean distanceInitialized;
     private double faceYawDeg = Double.NaN;
 
-    public visionSubsystem(Hardware robot) {
+    public VisionSubsystem(Hardware robot) {
         this.robot = robot;
         pipelineSwitchAccepted = robot.limelight.pipelineSwitch(APRILTAG_PIPELINE);
         robot.limelight.setPollRateHz(100);
