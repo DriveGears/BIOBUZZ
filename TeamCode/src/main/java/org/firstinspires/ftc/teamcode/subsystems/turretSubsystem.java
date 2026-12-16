@@ -13,7 +13,9 @@ import org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import org.firstinspires.ftc.teamcode.hardware.Hardware;
 import org.firstinspires.ftc.teamcode.hardware.OdometryConfig;
+import org.firstinspires.ftc.teamcode.subsystems.turret.BankAim;
 import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterAim;
+import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterAimCalculator;
 import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterCandidate;
 import org.firstinspires.ftc.teamcode.subsystems.turret.AimCalibration;
 import org.firstinspires.ftc.teamcode.subsystems.turret.DistanceFilter;
@@ -134,8 +136,6 @@ public class turretSubsystem {
     public static double BANK_AIM_FULL_SIDE_IN = 3.0;//
     public static double BANK_AIM_SWITCH_HYSTERESIS_IN = 3.0;
     public static double BANK_AIM_SWITCH_HOLD_MS = 750.0;
-    /** One filter for side-position geometry; the bank command itself is not filtered again. */
-    private static final double SIDE_AIM_FILTER_ALPHA = 0.25;
 
     /**
      * Official BIOBUZZ tag X positions relative to the CELL opening. Camera-to-shooter
@@ -248,13 +248,6 @@ public class turretSubsystem {
     public static double VISUAL_READY_MAX_AGE_MS = 250.0;
     /** Includes the roughly 204-inch diagonal of the 12-foot field, plus measurement margin. */
     public static final double MAX_DISTANCE_IN = 230.0;
-    /**
-     * Ty range is responsive enough for RPM but too noisy to recompute horizontal
-     * camera parallax directly every frame. Filter only the depth used for aiming.
-     */
-    private static final double AIM_DEPTH_FILTER_ALPHA_STILL = 0.12;
-    private static final double AIM_DEPTH_FILTER_ALPHA_MOVING = 0.65;
-    private static final double AIM_DEPTH_RESEED_DELTA_IN = 36.0;
     /** A persistent new target-tag range replaces a stale protected RPM range. */
     public static final int DISTANCE_RESEED_CONFIRM_FRAMES = 3;
     public static final double DISTANCE_RESEED_MATCH_IN = 10.0;
@@ -274,6 +267,8 @@ public class turretSubsystem {
     private final OdometryTracker odometry;
     private final MotionDetector motion = new MotionDetector(this::event);
     private final DistanceFilter distance = new DistanceFilter(this::event);
+    private final BankAim bankAim;
+    private final ClusterAimCalculator aimCalculator;
     private final double[] txHistory = new double[TX_MEDIAN_WINDOW];
 
     private boolean autoAimEnabled;
@@ -282,21 +277,11 @@ public class turretSubsystem {
     private Alliance alliance = Alliance.BLUE;
     private int selectedClusterFirstId = -1;
     private double selectedClusterRollDeg = Double.NaN;
-    private double cameraSideOfClusterIn = Double.NaN;
-    private double shooterSideOfClusterIn = Double.NaN;
-    private double bankAimOffsetIn;
-    /** -1 aims left of the hive, +1 aims right, 0 means not selected yet. */
-    private int bankAimTargetSideSign;
-    private double lastBankAimSideSwitchMs = Double.NEGATIVE_INFINITY;
-    /** Current angular correction applied after center-of-hive odometry fusion. */
-    private double bankAimCorrectionDeg;
     private String visibleTagIds = "none";
     private int visibleTagCount;
     private int allVisibleTagCount;
     private int visibleTagMask;
     private int visibleClusterCount;
-    private boolean clusterGeometryValid;
-    private double lastClusterTagPlaneDepthIn = Double.NaN;
     private double lastFrameTimestamp = -1;
     private double lastTargetSeenMs = -1;
 
@@ -419,6 +404,8 @@ public class turretSubsystem {
         pipeline = new LimelightPipeline(robot.limelight, this::event);
         indicator = new TurretIndicator(robot);
         odometry = new OdometryTracker(robot, clock, this::event);
+        bankAim = new BankAim(clock, this::event);
+        aimCalculator = new ClusterAimCalculator(bankAim);
         indicator.write(LED_MANUAL_POSITION);
     }
 
@@ -456,7 +443,7 @@ public class turretSubsystem {
         this.alliance = alliance;
         selectedClusterFirstId = -1;
         selectedClusterRollDeg = Double.NaN;
-        resetSideAim();
+        bankAim.reset();
         selectedTagId = -1;
         targetVisible = false;
         directVisionFusionTrusted = false;
@@ -860,14 +847,14 @@ public class turretSubsystem {
         r.put("aim_runtime_trim_deg", aimCalibration.getRuntimeTrimDeg());
         r.put("aim_total_offset_deg", getTotalAimOffsetDeg());
         r.put("aim_angle_scale", AIM_ANGLE_SCALE);
-        r.put("aim_camera_side_in", cameraSideOfClusterIn);
-        r.put("aim_shooter_side_in", shooterSideOfClusterIn);
-        r.put("aim_bank_offset_in", bankAimOffsetIn);
-        r.put("aim_bank_correction_deg", bankAimCorrectionDeg);
-        r.put("aim_bank_side_sign", bankAimTargetSideSign);
+        r.put("aim_camera_side_in", bankAim.getCameraSideOfClusterIn());
+        r.put("aim_shooter_side_in", bankAim.getShooterSideOfClusterIn());
+        r.put("aim_bank_offset_in", bankAim.getOffsetIn());
+        r.put("aim_bank_correction_deg", bankAim.getCorrectionDeg());
+        r.put("aim_bank_side_sign", bankAim.getSideSign());
         r.put("aim_bank_switch_remaining_ms", getBankAimSwitchRemainingMs());
         r.put("vis_stable_frames", stableAimFrames);
-        r.put("vis_geometry_ok", clusterGeometryValid);
+        r.put("vis_geometry_ok", aimCalculator.isGeometryValid());
         r.put("vis_dist_raw_in", distance.getRawIn());
         r.put("vis_dist_in", distance.getFilteredIn());
         r.put("vis_dist_pending_in", distance.getPendingIn());
@@ -959,7 +946,7 @@ public class turretSubsystem {
         }
         if (!fresh || result == null) {
             directVisionFusionTrusted = false;
-            clusterGeometryValid = false;
+            aimCalculator.markGeometryInvalid();
             stableAimFrames = 0;
             if (lastLandmarkAssistMs < 0
                     || nowMs - lastLandmarkAssistMs > MAX_RESULT_AGE_MS) {
@@ -971,7 +958,7 @@ public class turretSubsystem {
 
         double frameTimestamp = resultTimestamp;
         if (frameTimestamp == lastFrameTimestamp) {
-            targetVisible = targetVisible && clusterGeometryValid;
+            targetVisible = targetVisible && aimCalculator.isGeometryValid();
             if (!targetVisible) visibleTagCount = 0;
             return;
         }
@@ -989,7 +976,7 @@ public class turretSubsystem {
 
         if (!targetVisible) {
             directVisionFusionTrusted = false;
-            clusterGeometryValid = false;
+            aimCalculator.markGeometryInvalid();
             stableAimFrames = 0;
             if (pendingClusterFrames == 0) {
                 updateFusionFromLandmarks(
@@ -1004,7 +991,8 @@ public class turretSubsystem {
         landmarkVisionActive = false;
         landmarkStableFrames = 0;
         landmarkSourceClusterFirstId = -1;
-        ClusterAim clusterAim = calculateClusterAim(clusterTags);
+        ClusterAim clusterAim = aimCalculator.calculate(
+                clusterTags, selectedClusterFirstId, true, motion.isStopped());
         if (!Double.isFinite(clusterAim.txDeg)) {
             targetVisible = false;
             visibleTagCount = 0;
@@ -1043,10 +1031,10 @@ public class turretSubsystem {
         // target was 40-80 in away, so crossing the hive did not turn the turret
         // toward the same physical point. RPM still uses distance.getFilteredIn() only.
         double fusionDistanceIn = distance.getRawIn();
-        bankAimCorrectionDeg = bankAimCorrectionForDistance(distance.getFilteredIn());
+        bankAim.updateCorrectionForDistance(distance.getFilteredIn());
         double calibratedBearingNowDeg = calibratedAimBearingDeg(
                 bearingAtCaptureDeg + dbgRobotMoveDeg)
-                + bankAimCorrectionDeg;
+                + bankAim.getCorrectionDeg();
         dbgRawBearingDeg = bearingAtCaptureDeg;
         dbgCalibratedBearingDeg = calibratedBearingNowDeg;
         lastRobotBearingDeg = bearingAtCaptureDeg;
@@ -1256,7 +1244,7 @@ public class turretSubsystem {
             fusRateDps = 0;
             return;
         }
-        bankAimCorrectionDeg = bankAimCorrectionForDistance(fusDistanceIn);
+        bankAim.updateCorrectionForDistance(fusDistanceIn);
 
         boolean odometryMotionActive = odometry.isMotionActive();
         if (!odometryMotionActive) {
@@ -1280,7 +1268,7 @@ public class turretSubsystem {
         }
         fusTargetTicks = AIM_DIRECTION_SIGN
                 * (calibratedAimBearingDeg(fusBearingDeg + predictionLeadDeg)
-                + bankAimCorrectionDeg)
+                + bankAim.getCorrectionDeg())
                 * TICKS_PER_DEGREE;
 
     }
@@ -1568,7 +1556,7 @@ public class turretSubsystem {
             }
             selectedClusterFirstId = selected.firstId;
             clearLandmarkLinks();
-            resetSideAim();
+            bankAim.reset();
             targetTicksInitialized = false;
             // Keep the previous field point until updateFusionFromFrame accepts
             // a consistent replacement. Clearing it here made the turret forget
@@ -1709,8 +1697,8 @@ public class turretSubsystem {
             ClusterCandidate candidate,
             double captureTimeMs,
             double ticksAtCapture) {
-        ClusterAim aim = calculateClusterAim(
-                candidate.tags, candidate.firstId, false);
+        ClusterAim aim = aimCalculator.calculate(
+                candidate.tags, candidate.firstId, false, motion.isStopped());
         if (!Double.isFinite(aim.txDeg)) return null;
         double distanceIn = aim.horizontalDistanceIn;
         if (!Double.isFinite(distanceIn)) {
@@ -1723,200 +1711,6 @@ public class turretSubsystem {
         double bearingDeg = aim.txDeg
                 + ticksAtCapture / (AIM_DIRECTION_SIGN * TICKS_PER_DEGREE);
         return fieldMeasurementFromFrame(captureTimeMs, bearingDeg, distanceIn);
-    }
-
-    /** Horizontal aim to the official cluster origin, not to an individual tag. */
-    private ClusterAim calculateClusterAim(
-            List<LLResultTypes.FiducialResult> tags) {
-        return calculateClusterAim(tags, selectedClusterFirstId, true);
-    }
-
-    /** Same geometry for a non-target cluster, without changing target/side state. */
-    private ClusterAim calculateClusterAim(
-            List<LLResultTypes.FiducialResult> tags,
-            int clusterFirstId,
-            boolean selectedTarget) {
-        int count = tags.size();
-        double sumTy = 0;
-
-        if (selectedTarget) updateSideAim(tags, clusterFirstId);
-
-        for (LLResultTypes.FiducialResult tag : tags) {
-            sumTy += TagGeometry.correctedTargetYDegrees(tag);
-        }
-
-        double averageTyDeg = sumTy / count;
-        // Height + Ty gives a stable range source. Keep its raw value responsive for
-        // RPM, but filter the copy used by horizontal parallax so Ty noise cannot
-        // move the turret setpoint left and right while the robot is stationary.
-        double measuredTagPlaneDepthIn = TagGeometry.estimateOpticalDepthFromTy(
-                averageTyDeg, TagGeometry.minimumTagId(tags), clusterFirstId);
-        if (selectedTarget && !Double.isFinite(measuredTagPlaneDepthIn)) {
-            measuredTagPlaneDepthIn = lastClusterTagPlaneDepthIn;
-        }
-
-        double aimTagPlaneDepthIn = measuredTagPlaneDepthIn;
-        if (selectedTarget && Double.isFinite(measuredTagPlaneDepthIn)
-                && Double.isFinite(lastClusterTagPlaneDepthIn)
-                && Math.abs(measuredTagPlaneDepthIn - lastClusterTagPlaneDepthIn)
-                <= AIM_DEPTH_RESEED_DELTA_IN) {
-            double depthGain = motion.isStopped()
-                    ? AIM_DEPTH_FILTER_ALPHA_STILL : AIM_DEPTH_FILTER_ALPHA_MOVING;
-            aimTagPlaneDepthIn = lastClusterTagPlaneDepthIn
-                    + depthGain * (measuredTagPlaneDepthIn - lastClusterTagPlaneDepthIn);
-        }
-        double aimClusterLateralIn = Double.NaN;
-        double measuredClusterLateralIn = Double.NaN;
-
-        if (Double.isFinite(aimTagPlaneDepthIn)
-                && Double.isFinite(measuredTagPlaneDepthIn)
-                && aimTagPlaneDepthIn > CLUSTER_AIM_POINT_FORWARD_OF_TAGS_IN
-                + CLUSTER_AIM_POINT_ABOVE_TAGS_IN + 1.0
-                && measuredTagPlaneDepthIn > CLUSTER_AIM_POINT_FORWARD_OF_TAGS_IN
-                + CLUSTER_AIM_POINT_ABOVE_TAGS_IN + 1.0) {
-            double aimLateralSum = 0;
-            double measuredLateralSum = 0;
-            for (LLResultTypes.FiducialResult tag : tags) {
-                double correctedTxDeg = TagGeometry.correctedTargetXDegrees(tag);
-                double tanTx = Math.tan(Math.toRadians(correctedTxDeg));
-                double tagXIn = TagGeometry.clusterXForTag(tag.getFiducialId(), clusterFirstId);
-                aimLateralSum += aimTagPlaneDepthIn * tanTx - tagXIn;
-                measuredLateralSum += measuredTagPlaneDepthIn * tanTx - tagXIn;
-            }
-            aimClusterLateralIn = aimLateralSum / count;
-            measuredClusterLateralIn = measuredLateralSum / count;
-            if (selectedTarget) lastClusterTagPlaneDepthIn = aimTagPlaneDepthIn;
-        }
-
-        boolean geometryValid = Double.isFinite(aimClusterLateralIn)
-                && Double.isFinite(measuredClusterLateralIn)
-                && Double.isFinite(aimTagPlaneDepthIn)
-                && Double.isFinite(measuredTagPlaneDepthIn);
-        if (selectedTarget) clusterGeometryValid = geometryValid;
-        double centerTxDeg;
-        double horizontalDistanceIn = Double.NaN;
-        if (geometryValid) {
-            // SDK cluster coordinates put each tag behind and below the CELL opening
-            // origin. Project that field-space offset into the upward-pitched camera.
-            double cameraPitchRad = Math.toRadians(CAMERA_UP_ANGLE_DEG);
-            double tagToOriginDepthIn = CLUSTER_AIM_POINT_FORWARD_OF_TAGS_IN
-                    * Math.cos(cameraPitchRad)
-                    - CLUSTER_AIM_POINT_ABOVE_TAGS_IN * Math.sin(cameraPitchRad);
-            double aimPointDepthIn = aimTagPlaneDepthIn - tagToOriginDepthIn;
-            double measuredAimPointDepthIn = measuredTagPlaneDepthIn
-                    - tagToOriginDepthIn;
-
-            // The Limelight is left of the shooter. Convert the opening's lateral
-            // position from the camera origin to the shooter origin before aiming.
-            // This is a distance-based parallax correction, not a fixed angle.
-            double aimShooterLateralIn = aimClusterLateralIn
-                    - CAMERA_LEFT_OF_SHOOTER_IN;
-            centerTxDeg = Math.toDegrees(
-                    Math.atan2(aimShooterLateralIn, aimPointDepthIn));
-
-            double tagVerticalOpticalIn = measuredTagPlaneDepthIn
-                    * Math.tan(Math.toRadians(averageTyDeg));
-            double aimPointVerticalOpticalIn = tagVerticalOpticalIn
-                    + CLUSTER_AIM_POINT_FORWARD_OF_TAGS_IN * Math.sin(cameraPitchRad)
-                    + CLUSTER_AIM_POINT_ABOVE_TAGS_IN * Math.cos(cameraPitchRad);
-            double aimPointForwardIn = measuredAimPointDepthIn * Math.cos(cameraPitchRad)
-                    - aimPointVerticalOpticalIn * Math.sin(cameraPitchRad);
-            double measuredShooterLateralIn = measuredClusterLateralIn
-                    - CAMERA_LEFT_OF_SHOOTER_IN;
-            horizontalDistanceIn = Math.hypot(
-                    aimPointForwardIn, measuredShooterLateralIn);
-        } else {
-            centerTxDeg = Double.NaN;
-        }
-        return new ClusterAim(centerTxDeg, averageTyDeg, horizontalDistanceIn);
-    }
-
-    /** Converts the selected lateral edge into an angle without moving the saved hive. */
-    private double bankAimCorrectionForDistance(double distanceIn) {
-        if (!Double.isFinite(distanceIn) || distanceIn < 1.0) return 0;
-        return Math.toDegrees(Math.atan2(bankAimOffsetIn, distanceIn));
-    }
-
-    /**
-     * Locates the camera left/right of the complete four-tag cluster. Each pose
-     * is relative to one tag, so adding that tag's cluster X offset produces a
-     * common opening-centered coordinate before the observations are averaged.
-     */
-    private void updateSideAim(
-            List<LLResultTypes.FiducialResult> tags, int clusterFirstId) {
-        double cameraClusterXSumIn = 0;
-        int samples = 0;
-        for (LLResultTypes.FiducialResult tag : tags) {
-            if (tag.getCameraPoseTargetSpace() == null
-                    || tag.getCameraPoseTargetSpace().getPosition() == null) continue;
-            Position cameraPosition = tag.getCameraPoseTargetSpace().getPosition();
-            double cameraXIn = DistanceUnit.INCH.fromUnit(
-                    cameraPosition.unit, cameraPosition.x);
-            if (!Double.isFinite(cameraXIn)) continue;
-            cameraClusterXSumIn += cameraXIn
-                    + TagGeometry.clusterXForTag(tag.getFiducialId(), clusterFirstId);
-            samples++;
-        }
-        if (samples == 0) return;
-
-        double measuredSideIn = cameraClusterXSumIn / samples;
-        if (!Double.isFinite(cameraSideOfClusterIn)) {
-            cameraSideOfClusterIn = measuredSideIn;
-        } else {
-            cameraSideOfClusterIn += SIDE_AIM_FILTER_ALPHA
-                    * (measuredSideIn - cameraSideOfClusterIn);
-        }
-
-        // The Limelight is left of the shooter, so convert the camera's
-        // target-space position into the shooter's position before deciding
-        // which side/edge should be used.
-        shooterSideOfClusterIn = cameraSideOfClusterIn + CAMERA_LEFT_OF_SHOOTER_IN;
-
-        // Pick the opposite side of the hive, then latch it. It may only switch
-        // once the shooter clearly crosses the opposite side of center AND the
-        // time guard expires. This rejects frame noise and small driver motion.
-        double nowMs = clock.milliseconds();
-        double switchBoundaryIn = Math.max(0, Math.abs(BANK_AIM_SWITCH_HYSTERESIS_IN));
-        if (bankAimTargetSideSign == 0) {
-            // An exact zero is the only ambiguous point; choose left once, then latch.
-            bankAimTargetSideSign = shooterSideOfClusterIn < 0 ? 1 : -1;
-            lastBankAimSideSwitchMs = nowMs;
-        } else {
-            boolean holdExpired = nowMs - lastBankAimSideSwitchMs
-                    >= Math.max(0, BANK_AIM_SWITCH_HOLD_MS);
-            boolean crossedForRightAim = bankAimTargetSideSign < 0
-                    && shooterSideOfClusterIn < -switchBoundaryIn;
-            boolean crossedForLeftAim = bankAimTargetSideSign > 0
-                    && shooterSideOfClusterIn > switchBoundaryIn;
-            if (holdExpired && (crossedForRightAim || crossedForLeftAim)) {
-                bankAimTargetSideSign = -bankAimTargetSideSign;
-                lastBankAimSideSwitchMs = nowMs;
-                event("BANK_SIDE_SWITCH target=" + getBankAimSide()
-                        + " shooter_side_in=" + shooterSideOfClusterIn);
-            }
-        }
-
-        // Keep a non-zero side aim at center, then grow symmetrically toward
-        // the maximum as the shooter moves away from the hive centerline.
-        double maxOffsetIn = Math.max(0, Math.abs(BANK_AIM_MAX_OFFSET_IN));
-        double centerOffsetIn = Math.min(
-                Math.max(0, Math.abs(BANK_AIM_CENTER_OFFSET_IN)), maxOffsetIn);
-        double sideFraction = TurretMath.clamp(
-                Math.abs(shooterSideOfClusterIn)
-                        / Math.max(0.1, Math.abs(BANK_AIM_FULL_SIDE_IN)),
-                0, 1);
-        double requestedMagnitudeIn = centerOffsetIn
-                + (maxOffsetIn - centerOffsetIn) * sideFraction;
-        bankAimOffsetIn = bankAimTargetSideSign * requestedMagnitudeIn;
-    }
-
-    private void resetSideAim() {
-        cameraSideOfClusterIn = Double.NaN;
-        shooterSideOfClusterIn = Double.NaN;
-        bankAimOffsetIn = 0;
-        bankAimTargetSideSign = 0;
-        lastBankAimSideSwitchMs = Double.NEGATIVE_INFINITY;
-        bankAimCorrectionDeg = 0;
     }
 
     private void updateVisibleTagText(List<LLResultTypes.FiducialResult> tags) {
@@ -1948,8 +1742,7 @@ public class turretSubsystem {
             fusValid = false;
         }
         odometryTrackingActive = false;
-        lastClusterTagPlaneDepthIn = Double.NaN;
-        clusterGeometryValid = false;
+        aimCalculator.reset();
         aimReady = false;
         stableAimFrames = 0;
         lastStableVisualMs = -1;
@@ -1965,19 +1758,12 @@ public class turretSubsystem {
     public Alliance getAlliance() { return alliance; }
     public int getSelectedClusterFirstId() { return selectedClusterFirstId; }
     public double getSelectedClusterRollDeg() { return selectedClusterRollDeg; }
-    public double getCameraSideOfClusterIn() { return cameraSideOfClusterIn; }
-    public double getShooterSideOfClusterIn() { return shooterSideOfClusterIn; }
-    public double getBankAimOffsetIn() { return bankAimOffsetIn; }
-    public double getBankAimCorrectionDeg() { return bankAimCorrectionDeg; }
-    public String getBankAimSide() {
-        if (bankAimTargetSideSign == 0) return "UNSELECTED";
-        return bankAimTargetSideSign > 0 ? "RIGHT" : "LEFT";
-    }
-    public double getBankAimSwitchRemainingMs() {
-        if (bankAimTargetSideSign == 0 || !Double.isFinite(lastBankAimSideSwitchMs)) return 0;
-        return Math.max(0, Math.max(0, BANK_AIM_SWITCH_HOLD_MS)
-                - (clock.milliseconds() - lastBankAimSideSwitchMs));
-    }
+    public double getCameraSideOfClusterIn() { return bankAim.getCameraSideOfClusterIn(); }
+    public double getShooterSideOfClusterIn() { return bankAim.getShooterSideOfClusterIn(); }
+    public double getBankAimOffsetIn() { return bankAim.getOffsetIn(); }
+    public double getBankAimCorrectionDeg() { return bankAim.getCorrectionDeg(); }
+    public String getBankAimSide() { return bankAim.getSide(); }
+    public double getBankAimSwitchRemainingMs() { return bankAim.getSwitchRemainingMs(); }
     public double getIndicatorPosition() { return indicator.getPosition(); }
     public double getIndicatorPulseUs() { return indicator.getPulseUs(); }
     /** Applies a temporary test trim without changing the competition constant. */
@@ -1991,7 +1777,7 @@ public class turretSubsystem {
         targetTicksInitialized = false;
         blindSectorHoldTicks = Double.NaN;
         resetNearTargetStallSafety();
-        resetSideAim();
+        bankAim.reset();
         clearLandmarkLinks();
         clearFusionPending();
         resetMeasurementHistory(false);
@@ -2023,7 +1809,7 @@ public class turretSubsystem {
     public boolean isTargetClamped() { return targetClamped; }
     public boolean isTargetWrapped() { return targetWrapped; }
     public double getRequestedTargetTicks() { return dbgRequestedTargetTicks; }
-    public boolean isClusterGeometryValid() { return clusterGeometryValid; }
+    public boolean isClusterGeometryValid() { return aimCalculator.isGeometryValid(); }
     public double getFilteredTxDeg() { return filteredTxDeg; }
     public double getDistanceIn() { return distance.getFilteredIn(); }
     public double getRawDistanceIn() { return distance.getRawIn(); }
