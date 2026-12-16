@@ -160,16 +160,16 @@ public class turretSubsystem {
     public static double VELOCITY_KD = 0.0030;
     /** Small breakaway assist for the rebuilt belt drive. */
     public static double STATIC_FRICTION_POWER = 0.025;
-    private static final double POSITION_TOLERANCE_TICKS = 2.0;
+    public static final double POSITION_TOLERANCE_TICKS = 2.0;
     public static final double MOTOR_VELOCITY_FILTER_ALPHA = 0.35;
     /**
      * If the turret cannot move near the target, stop driving it instead of
      * heating the motor indefinitely. A moved setpoint automatically retries.
      */
-    private static final double NEAR_TARGET_STALL_WINDOW_TICKS = 8.0;
-    private static final double NEAR_TARGET_STALL_MAX_VELOCITY_TPS = 3.0;
-    private static final double NEAR_TARGET_STALL_TIMEOUT_MS = 500.0;
-    private static final double NEAR_TARGET_STALL_RETRY_DELTA_TICKS = 3.0;
+    public static final double NEAR_TARGET_STALL_WINDOW_TICKS = 8.0;
+    public static final double NEAR_TARGET_STALL_MAX_VELOCITY_TPS = 3.0;
+    public static final double NEAR_TARGET_STALL_TIMEOUT_MS = 500.0;
+    public static final double NEAR_TARGET_STALL_RETRY_DELTA_TICKS = 3.0;
 
     /** Ready = vision error small for N frames AND turret physically settled. */
     public static final double AIM_TOLERANCE_DEG = 0.90;

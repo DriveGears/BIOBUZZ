@@ -4,13 +4,13 @@ package org.firstinspires.ftc.teamcode.subsystems;
  * Pure turret motor controller. Target selection, vision, odometry, limits,
  * and hardware writes deliberately live outside this class.
  */
-final class TurretPositionController {
+public final class TurretPositionController {
 
-    static final class Output {
-        final double proportional;
-        final double damping;
-        final double staticFriction;
-        final double power;
+    public static final class Output {
+        public final double proportional;
+        public final double damping;
+        public final double staticFriction;
+        public final double power;
 
         Output(double proportional, double damping, double staticFriction, double power) {
             this.proportional = proportional;
@@ -20,7 +20,7 @@ final class TurretPositionController {
         }
     }
 
-    Output calculate(
+    public Output calculate(
             double positionErrorTicks,
             double targetVelocityTicksPerSecond,
             double measuredVelocityTicksPerSecond,
