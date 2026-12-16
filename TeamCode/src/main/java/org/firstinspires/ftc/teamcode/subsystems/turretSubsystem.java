@@ -18,6 +18,7 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterCandidate;
 import org.firstinspires.ftc.teamcode.subsystems.turret.AimCalibration;
 import org.firstinspires.ftc.teamcode.subsystems.turret.EncoderHistory;
 import org.firstinspires.ftc.teamcode.subsystems.turret.LimelightPipeline;
+import org.firstinspires.ftc.teamcode.subsystems.turret.OdometryTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TagGeometry;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretIndicator;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretMath;
@@ -213,20 +214,7 @@ public class turretSubsystem {
     public static double VELOCITY_PREDICTION_LOOKAHEAD_MS = 80.0;
     public static double VELOCITY_PREDICTION_MAX_LEAD_DEG = 6.0;
     private static final double FUSION_RATE_FILTER_ALPHA = 0.65;
-    private static final double POSE_HISTORY_MS = 600.0;
-    /**
-     * Odometry sample guards (v5 calibration log: the X pod reported
-     * FAULT_X_POD_NOT_DETECTED and caught up in 5-10 in jumps, plus BAD_READ blips).
-     * A sample is rejected when the Pinpoint status is not READY, or the pose jumps
-     * farther than physically possible between reads.
-     */
-    private static final double ODO_MAX_SPEED_IN_PER_S = 80.0;
-    private static final double ODO_JUMP_SLACK_IN = 1.5;
-    private static final double ODO_MAX_HEADING_DEG_PER_S = 720.0;
-    private static final double ODO_HEADING_JUMP_SLACK_DEG = 5.0;
-    private static final int ODO_RESYNC_AFTER_JUMPS = 3;
-    /** Pose is declared invalid when no good sample arrived for this long. */
-    private static final double ODO_STALE_MS = 300.0;
+    /* Pinpoint sample guards and pose history length: see OdometryTracker. */
 
     /** Robot counts as "stopped" below both of these (used for stop->ready timing). */
     public static final double STOPPED_SPEED_IN_PER_S = 2.0;
@@ -289,6 +277,7 @@ public class turretSubsystem {
     private final LimelightPipeline pipeline;
     private final TurretIndicator indicator;
     private final AimCalibration aimCalibration = new AimCalibration();
+    private final OdometryTracker odometry;
     private final double[] txHistory = new double[TX_MEDIAN_WINDOW];
     private final double[] distanceHistory = new double[5];
 
@@ -327,15 +316,7 @@ public class turretSubsystem {
     private double lastTransferFeedMs = -1;
     private boolean distanceFrozenAfterShot;
 
-    private double robotForwardVelocityInPerSec;
-    private double robotLeftVelocityInPerSec;
-    private double robotHeadingRateRadPerSec;
-    private double robotFieldXIn;
-    private double robotFieldYIn;
-    private double robotFieldHeadingRad;
     private double lastRobotBearingDeg = Double.NaN;
-    private boolean odometryRateValid;
-    private boolean odometryPoseValid;
 
     /** True while a saved field-space hive is driving aim without live vision. */
     private boolean odometryTrackingActive;
@@ -375,16 +356,6 @@ public class turretSubsystem {
     private double dbgDtMs;
     private double dbgOdoUs, dbgVisionUs, dbgControlUs, dbgUpdateUs;
     private boolean newFrameThisLoop;
-    private boolean odometryEverRead;
-    private final java.util.ArrayDeque<double[]> poseHistory = new java.util.ArrayDeque<>();
-    private double odoReadUs;
-    private int odoStatusOrdinal;
-    private long odoStatusRejects, odoJumpRejects;
-    private int odoConsecutiveJumps;
-    private double lastGoodOdoMs = -1;
-    private double lastGoodX = Double.NaN, lastGoodY = Double.NaN;
-    private double lastGoodHeadingRad = Double.NaN, lastGoodReadMs;
-    private int lastOdoStatusForEvents = 1;
     private long poseHistoryMisses;
     // fusion
     private boolean fusValid;
@@ -402,7 +373,6 @@ public class turretSubsystem {
     private int fusPendingFrames;
     private String fusPendingSource = "";
     private double fusMinusMeasTicks = Double.NaN;
-    private double lastOdoReadMs;
     private double lastWrittenPower = Double.NaN;
     private double stopCandidateSinceMs = -1, moveCandidateSinceMs = -1;
     private boolean targetClamped;
@@ -465,6 +435,7 @@ public class turretSubsystem {
         encoderHistory = new EncoderHistory(robot::getTurretPositionTicks);
         pipeline = new LimelightPipeline(robot.limelight, this::event);
         indicator = new TurretIndicator(robot);
+        odometry = new OdometryTracker(robot, clock, this::event);
         indicator.write(LED_MANUAL_POSITION);
     }
 
@@ -568,11 +539,14 @@ public class turretSubsystem {
         updateFilteredMotorVelocity();
 
         long t0 = System.nanoTime();
-        updateOdometry();
-        if (lastGoodOdoMs < 0 || nowMs - lastGoodOdoMs > ODO_STALE_MS) {
-            odometryPoseValid = false;
-            odometryRateValid = false;
+        if (odometry.update(loopCount)) {
+            // A forced pose resync changes the coordinate frame underneath the
+            // saved field point, so discard it instead of steering to stale coordinates.
+            fusValid = false;
+            clearLandmarkLinks();
+            event("ODO_RESYNC_FIELD_TARGET_CLEARED");
         }
+        odometry.expireIfStale(nowMs);
         long t1 = System.nanoTime();
         updateStoppedState(nowMs);
         encoderHistory.save(nowMs, currentTicks);
@@ -621,24 +595,24 @@ public class turretSubsystem {
                 && landmarkVisionActive
                 && lastLandmarkAssistMs >= 0
                 && nowMs - lastLandmarkAssistMs <= MAX_RESULT_AGE_MS
-                && fusValid && odometryPoseValid && Double.isFinite(fusTargetTicks)) {
+                && fusValid && odometry.isPoseValid() && Double.isFinite(fusTargetTicks)) {
             trackingState = TrackingState.LANDMARK;
             trackingStateReason = "non-target tag correcting saved CELL";
         } else if (lastTargetSeenMs >= 0
                 && nowMs - lastTargetSeenMs <= MAX_RESULT_AGE_MS
-                && !isOdometryMotionActive()) {
+                && !odometry.isMotionActive()) {
             trackingState = TrackingState.HOLD;
             trackingStateReason = "brief vision dropout";
         } else if (ODOMETRY_FUSION_ENABLED
                 && fusValid
-                && odometryPoseValid && Double.isFinite(fusTargetTicks)) {
+                && odometry.isPoseValid() && Double.isFinite(fusTargetTicks)) {
             trackingState = TrackingState.ODOMETRY;
             trackingStateReason = "reacquiring saved hive with odometry";
         } else {
             trackingState = TrackingState.HOLD;
             if (!fusValid) {
                 trackingStateReason = "no saved hive";
-            } else if (!odometryPoseValid) {
+            } else if (!odometry.isPoseValid()) {
                 trackingStateReason = "odometry unavailable";
             } else {
                 trackingStateReason = "fallback disabled or invalid";
@@ -649,9 +623,9 @@ public class turretSubsystem {
 
     /** Stopped/moving state from Pinpoint with hysteresis + debounce, used to time "stop -> ready". */
     private void updateStoppedState(double nowMs) {
-        if (!odometryRateValid) return;
-        robotSpeedInPerSec = Math.hypot(robotForwardVelocityInPerSec, robotLeftVelocityInPerSec);
-        double hr = Math.abs(Math.toDegrees(robotHeadingRateRadPerSec));
+        if (!odometry.isRateValid()) return;
+        robotSpeedInPerSec = Math.hypot(odometry.getForwardVelocityInPerSec(), odometry.getLeftVelocityInPerSec());
+        double hr = Math.abs(Math.toDegrees(odometry.getHeadingRateRadPerSec()));
         boolean stillNow = robotSpeedInPerSec < STOPPED_SPEED_IN_PER_S && hr < STOPPED_HEADING_DEG_PER_S;
         boolean movingNow = robotSpeedInPerSec > MOVING_SPEED_IN_PER_S || hr > MOVING_HEADING_DEG_PER_S;
 
@@ -951,12 +925,12 @@ public class turretSubsystem {
         r.put("aim_ready_after_stop_ms", readyAfterStopMs);
         r.put("aim_ready_after_enable_ms", readyAfterEnableMs);
 
-        r.put("odo_valid", odometryRateValid);
-        r.put("odo_age_ms", clock.milliseconds() - lastOdoReadMs);
-        r.put("odo_read_us", odoReadUs);
-        r.put("odo_status", odoStatusOrdinal);
-        r.put("odo_status_rejects", odoStatusRejects);
-        r.put("odo_jump_rejects", odoJumpRejects);
+        r.put("odo_valid", odometry.isRateValid());
+        r.put("odo_age_ms", clock.milliseconds() - odometry.getLastReadMs());
+        r.put("odo_read_us", odometry.getReadUs());
+        r.put("odo_status", odometry.getStatusOrdinal());
+        r.put("odo_status_rejects", odometry.getStatusRejects());
+        r.put("odo_jump_rejects", odometry.getJumpRejects());
         r.put("odo_hist_miss", poseHistoryMisses);
         r.put("fus_enabled", ODOMETRY_FUSION_ENABLED);
         r.put("fus_valid", fusValid);
@@ -984,12 +958,12 @@ public class turretSubsystem {
         r.put("landmark_link_count", getLandmarkLinkCount());
         r.put("tur_target_clamped", targetClamped);
         r.put("tur_hard_limit_fault", hardLimitFault);
-        r.put("odo_x_in", robotFieldXIn);
-        r.put("odo_y_in", robotFieldYIn);
-        r.put("odo_heading_deg", Math.toDegrees(robotFieldHeadingRad));
-        r.put("odo_vfwd", robotForwardVelocityInPerSec);
-        r.put("odo_vleft", robotLeftVelocityInPerSec);
-        r.put("odo_heading_rate", Math.toDegrees(robotHeadingRateRadPerSec));
+        r.put("odo_x_in", odometry.getFieldXIn());
+        r.put("odo_y_in", odometry.getFieldYIn());
+        r.put("odo_heading_deg", Math.toDegrees(odometry.getFieldHeadingRad()));
+        r.put("odo_vfwd", odometry.getForwardVelocityInPerSec());
+        r.put("odo_vleft", odometry.getLeftVelocityInPerSec());
+        r.put("odo_heading_rate", Math.toDegrees(odometry.getHeadingRateRadPerSec()));
         r.put("odo_speed", robotSpeedInPerSec);
         r.put("robot_stopped", robotStopped);
         // Keep bearing_deg useful during vision loss: it is the current bearing
@@ -1099,11 +1073,11 @@ public class turretSubsystem {
         double bearingAtCaptureDeg = horizontalErrorDeg
                 + ticksAtCapture / (AIM_DIRECTION_SIGN * TICKS_PER_DEGREE);
         dbgRobotMoveDeg = 0;
-        double[] capturePose = poseAt(captureTimeMs);
+        double[] capturePose = odometry.poseAt(captureTimeMs);
         if (ODOMETRY_FUSION_ENABLED && LATENCY_COMPENSATION_ENABLED
-                && odometryPoseValid && capturePose != null) {
+                && odometry.isPoseValid() && capturePose != null) {
             dbgRobotMoveDeg = -ODOMETRY_BEARING_SIGN * wrapDeg(
-                    Math.toDegrees(robotFieldHeadingRad - capturePose[2]));
+                    Math.toDegrees(odometry.getFieldHeadingRad() - capturePose[2]));
         }
         // Field tracking and shooter RPM deliberately use different filtering.
         // Fusion receives the current selected target-tag range, then applies its
@@ -1136,7 +1110,7 @@ public class turretSubsystem {
         } else {
             // A feed can shake/occlude the image; keep using the last trusted
             // field target rather than accepting the disturbed direct frame.
-            directVisionFusionTrusted = fusValid && odometryPoseValid;
+            directVisionFusionTrusted = fusValid && odometry.isPoseValid();
         }
 
         // Convert the raw target bearing into the calibrated shooter bearing. Expressing
@@ -1246,120 +1220,6 @@ public class turretSubsystem {
         pendingDistanceFrames = 0;
     }
 
-    /** Reads and owns the odometry state used by turret prediction/tracking. */
-    private void updateOdometry() {
-        if (robot.odo == null) return;
-        if (odometryEverRead && (loopCount % ODOMETRY_READ_EVERY_N_LOOPS) != 0) return;
-        odometryEverRead = true;
-        double readStartMs = clock.milliseconds();
-        lastOdoReadMs = readStartMs;
-        robot.odo.update();
-        odoReadUs = (clock.milliseconds() - readStartMs) * 1000.0;
-
-        GoBildaPinpointDriver.DeviceStatus status = robot.odo.getDeviceStatus();
-        odoStatusOrdinal = status.ordinal();
-        if (odoStatusOrdinal != lastOdoStatusForEvents) {
-            lastOdoStatusForEvents = odoStatusOrdinal;
-            event("ODO_STATUS " + status);
-        }
-        if (status != GoBildaPinpointDriver.DeviceStatus.READY) {
-            odoStatusRejects++;
-            return;                       // keep the last good pose; staleness is checked in update()
-        }
-        double rawX = robot.odo.getPosX(DistanceUnit.INCH);
-        double rawY = robot.odo.getPosY(DistanceUnit.INCH);
-        double rawHeadingRad = robot.odo.getHeading(AngleUnit.RADIANS);
-        if (!Double.isNaN(lastGoodX) && Double.isFinite(rawX) && Double.isFinite(rawY)) {
-            double gapS = Math.max((readStartMs - lastGoodReadMs) / 1000.0, 0.001);
-            double allowed = ODO_JUMP_SLACK_IN + ODO_MAX_SPEED_IN_PER_S * gapS;
-            double jump = Math.hypot(rawX - lastGoodX, rawY - lastGoodY);
-            double headingJumpDeg = Double.isFinite(rawHeadingRad)
-                    && Double.isFinite(lastGoodHeadingRad)
-                    ? Math.abs(Math.toDegrees(Math.atan2(
-                    Math.sin(rawHeadingRad - lastGoodHeadingRad),
-                    Math.cos(rawHeadingRad - lastGoodHeadingRad)))) : 0;
-            double allowedHeadingDeg = ODO_HEADING_JUMP_SLACK_DEG
-                    + ODO_MAX_HEADING_DEG_PER_S * gapS;
-            if ((jump > allowed || headingJumpDeg > allowedHeadingDeg)
-                    && odoConsecutiveJumps < ODO_RESYNC_AFTER_JUMPS) {
-                odoConsecutiveJumps++;
-                odoJumpRejects++;
-                if (odoJumpRejects <= 25) {
-                    event(String.format(java.util.Locale.US,
-                            "ODO_JUMP_REJECTED pos=%.1f/%.1fin heading=%.1f/%.1fdeg gap=%.0fms",
-                            jump, allowed, headingJumpDeg, allowedHeadingDeg, gapS * 1000));
-                }
-                return;
-            }
-        }
-        if (odoConsecutiveJumps >= ODO_RESYNC_AFTER_JUMPS) {
-            // A forced pose resync changes the coordinate frame underneath the
-            // saved field point, so discard it instead of steering to stale coordinates.
-            fusValid = false;
-            clearLandmarkLinks();
-            event("ODO_RESYNC_FIELD_TARGET_CLEARED");
-        }
-        odoConsecutiveJumps = 0;
-        lastGoodX = rawX;
-        lastGoodY = rawY;
-        lastGoodHeadingRad = rawHeadingRad;
-        lastGoodReadMs = readStartMs;
-        lastGoodOdoMs = readStartMs;
-
-        double forwardVelocity = robot.odo.getVelX(DistanceUnit.INCH);
-        double leftVelocity = robot.odo.getVelY(DistanceUnit.INCH);
-        double headingRateDegPerSec = robot.odo.getHeadingVelocity(
-                UnnormalizedAngleUnit.DEGREES);
-        double fieldX = robot.odo.getPosX(DistanceUnit.INCH);
-        double fieldY = robot.odo.getPosY(DistanceUnit.INCH);
-        double headingRad = rawHeadingRad;
-
-        odometryRateValid = Double.isFinite(forwardVelocity)
-                && Double.isFinite(leftVelocity)
-                && Double.isFinite(headingRateDegPerSec);
-        odometryPoseValid = Double.isFinite(fieldX)
-                && Double.isFinite(fieldY)
-                && Double.isFinite(headingRad);
-        if (odometryPoseValid) {
-            robotFieldXIn = fieldX;
-            robotFieldYIn = fieldY;
-            robotFieldHeadingRad = headingRad;
-            double sampleMs = readStartMs + (clock.milliseconds() - readStartMs) / 2.0;
-            poseHistory.addLast(new double[]{sampleMs, fieldX, fieldY, headingRad});
-            while (!poseHistory.isEmpty()
-                    && sampleMs - poseHistory.peekFirst()[0] > POSE_HISTORY_MS) {
-                poseHistory.removeFirst();
-            }
-        }
-        if (!odometryRateValid) return;
-
-        // Pinpoint X/Y velocity is already robot-relative: X forward, Y left.
-        robotForwardVelocityInPerSec = ODOMETRY_FORWARD_SIGN * forwardVelocity;
-        robotLeftVelocityInPerSec = ODOMETRY_LEFT_SIGN * leftVelocity;
-        robotHeadingRateRadPerSec = ODOMETRY_HEADING_SIGN
-                * Math.toRadians(headingRateDegPerSec);
-    }
-
-    /** Interpolated Pinpoint pose {x, y, heading} at a past time, or null if not covered. */
-    private double[] poseAt(double timeMs) {
-        double[] prev = null;
-        for (double[] s : poseHistory) {
-            if (s[0] >= timeMs) {
-                if (prev == null) return null;      // older than our history
-                double span = Math.max(s[0] - prev[0], 0.001);
-                double f = (timeMs - prev[0]) / span;
-                double dh = Math.atan2(Math.sin(s[3] - prev[3]), Math.cos(s[3] - prev[3]));
-                return new double[]{prev[1] + f * (s[1] - prev[1]),
-                        prev[2] + f * (s[2] - prev[2]), prev[3] + f * dh};
-            }
-            prev = s;
-        }
-        if (prev != null && timeMs - prev[0] < 40) {   // newer than the last sample: hold it
-            return new double[]{prev[1], prev[2], prev[3]};
-        }
-        return null;
-    }
-
     private static double wrapDeg(double d) {
         return TurretMath.wrapDeg(d);
     }
@@ -1375,8 +1235,8 @@ public class turretSubsystem {
     /** Field-space measurement made from the latency-aligned robot pose. */
     private double[] fieldMeasurementFromFrame(
             double captureTimeMs, double bearingDeg, double distIn) {
-        double[] pose = poseAt(captureTimeMs);
-        if (pose == null || !odometryPoseValid || !Double.isFinite(distIn)
+        double[] pose = odometry.poseAt(captureTimeMs);
+        if (pose == null || !odometry.isPoseValid() || !Double.isFinite(distIn)
                 || distIn < 1.0 || distIn > MAX_DISTANCE_IN) {
             poseHistoryMisses++;
             return null;
@@ -1394,8 +1254,7 @@ public class turretSubsystem {
         fusMeasX = meas[0];
         fusMeasY = meas[1];
         if (fusValid) {
-            double[] currentPose = new double[]{
-                    robotFieldXIn, robotFieldYIn, robotFieldHeadingRad};
+            double[] currentPose = odometry.currentPose();
             double[] predicted = TurretMath.bearingDistanceTo(currentPose, fusX, fusY);
             double[] measured = TurretMath.bearingDistanceTo(currentPose, meas[0], meas[1]);
             fusResidDeg = wrapDeg(measured[0] - predicted[0]);
@@ -1432,7 +1291,7 @@ public class turretSubsystem {
                 event(String.format(java.util.Locale.US,
                         "FUSION_RESEED_CONFIRMED source=%s residDeg=%+.1f residIn=%.1f frames=%d speed=%.1f hdgRate=%.1f",
                         source, fusResidDeg, fusResidIn, fusPendingFrames, robotSpeedInPerSec,
-                        Math.toDegrees(robotHeadingRateRadPerSec)));
+                        Math.toDegrees(odometry.getHeadingRateRadPerSec())));
                 fusX = fusPendingX;
                 fusY = fusPendingY;
                 fusFrames = 1;
@@ -1473,28 +1332,20 @@ public class turretSubsystem {
         fusPendingSource = "";
     }
 
-    private boolean isOdometryMotionActive() {
-        return ODOMETRY_FUSION_ENABLED && odometryPoseValid && odometryRateValid
-                && (Math.hypot(robotForwardVelocityInPerSec, robotLeftVelocityInPerSec)
-                > STOPPED_SPEED_IN_PER_S
-                || Math.abs(Math.toDegrees(robotHeadingRateRadPerSec))
-                > STOPPED_HEADING_DEG_PER_S);
-    }
-
     private double odometryBearingRateDegPerSec() {
-        if (!isOdometryMotionActive() || !Double.isFinite(fusBearingDeg)
+        if (!odometry.isMotionActive() || !Double.isFinite(fusBearingDeg)
                 || !Double.isFinite(fusDistanceIn) || fusDistanceIn < 1.0) {
             return 0;
         }
         double bearingRad = Math.toRadians(ODOMETRY_BEARING_SIGN * fusBearingDeg);
-        double pivotForwardVelocity = robotForwardVelocityInPerSec
-                - robotHeadingRateRadPerSec * OdometryConfig.TURRET_PIVOT_LEFT_IN;
-        double pivotLeftVelocity = robotLeftVelocityInPerSec
-                + robotHeadingRateRadPerSec * OdometryConfig.TURRET_PIVOT_FORWARD_IN;
+        double pivotForwardVelocity = odometry.getForwardVelocityInPerSec()
+                - odometry.getHeadingRateRadPerSec() * OdometryConfig.TURRET_PIVOT_LEFT_IN;
+        double pivotLeftVelocity = odometry.getLeftVelocityInPerSec()
+                + odometry.getHeadingRateRadPerSec() * OdometryConfig.TURRET_PIVOT_FORWARD_IN;
         double translationRateRadPerSec = (Math.sin(bearingRad) * pivotForwardVelocity
                 - Math.cos(bearingRad) * pivotLeftVelocity) / fusDistanceIn;
         return Math.toDegrees(ODOMETRY_BEARING_SIGN
-                * (translationRateRadPerSec - robotHeadingRateRadPerSec));
+                * (translationRateRadPerSec - odometry.getHeadingRateRadPerSec()));
     }
 
     /** Every loop: where should the turret point RIGHT NOW according to odometry. */
@@ -1502,7 +1353,7 @@ public class turretSubsystem {
         predictionLeadDeg = 0;
         // A bad/stale Pinpoint sample must pause field tracking, not erase the
         // field point. Tracking resumes automatically when odometry recovers.
-        if (!fusValid || !odometryPoseValid) {
+        if (!fusValid || !odometry.isPoseValid()) {
             fusBearingDeg = fusDistanceIn = fusTargetTicks = Double.NaN;
             fusPrevBearingMs = -1;
             fusRateDps = 0;
@@ -1510,7 +1361,7 @@ public class turretSubsystem {
             return;
         }
         double[] bd = TurretMath.bearingDistanceTo(
-                new double[]{robotFieldXIn, robotFieldYIn, robotFieldHeadingRad}, fusX, fusY);
+                odometry.currentPose(), fusX, fusY);
         fusBearingDeg = bd[0];
         fusDistanceIn = bd[1];
         if (!Double.isFinite(fusDistanceIn)
@@ -1523,16 +1374,16 @@ public class turretSubsystem {
         }
         bankAimCorrectionDeg = bankAimCorrectionForDistance(fusDistanceIn);
 
-        boolean odometryMotionActive = isOdometryMotionActive();
+        boolean odometryMotionActive = odometry.isMotionActive();
         if (!odometryMotionActive) {
             fusRateDps = 0;
-            fusPrevBearingMs = lastOdoReadMs;
-        } else if (fusPrevBearingMs < 0 || lastOdoReadMs > fusPrevBearingMs) {
+            fusPrevBearingMs = odometry.getLastReadMs();
+        } else if (fusPrevBearingMs < 0 || odometry.getLastReadMs() > fusPrevBearingMs) {
             double rate = TurretMath.clamp(odometryBearingRateDegPerSec(),
                     -MAX_TARGET_RATE_DEG_PER_SEC, MAX_TARGET_RATE_DEG_PER_SEC);
             fusRateDps = fusPrevBearingMs < 0 ? rate
                     : fusRateDps + FUSION_RATE_FILTER_ALPHA * (rate - fusRateDps);
-            fusPrevBearingMs = lastOdoReadMs;
+            fusPrevBearingMs = odometry.getLastReadMs();
         }
 
         predictionLeadDeg = 0;
@@ -1569,7 +1420,7 @@ public class turretSubsystem {
             targetTicks = visionTargetTicks;
             targetTicksInitialized = true;
             targetVelocityTicksPerSecond = 0;
-            if (directVisionFusionTrusted && isOdometryMotionActive()
+            if (directVisionFusionTrusted && odometry.isMotionActive()
                     && visionSolutionTimeMs >= 0 && Double.isFinite(visionSolutionBearingDeg)) {
                 double solutionAgeSeconds = TurretMath.clamp((nowMs - visionSolutionTimeMs) / 1000.0,
                         0, MAX_RESULT_AGE_MS / 1000.0);
@@ -1593,7 +1444,7 @@ public class turretSubsystem {
                 targetTicks = AIM_DIRECTION_SIGN * fusBearingDeg * TICKS_PER_DEGREE;
             }
             targetTicksInitialized = true;
-            targetVelocityTicksPerSecond = !isOdometryMotionActive() ? 0 : AIM_DIRECTION_SIGN
+            targetVelocityTicksPerSecond = !odometry.isMotionActive() ? 0 : AIM_DIRECTION_SIGN
                     * TurretMath.clamp(fusRateDps,
                     -MAX_TARGET_RATE_DEG_PER_SEC, MAX_TARGET_RATE_DEG_PER_SEC)
                     * TICKS_PER_DEGREE;
@@ -2302,7 +2153,7 @@ public class turretSubsystem {
     }
     public boolean hasFusedDistance() {
         return ODOMETRY_FUSION_ENABLED && fusValid
-                && odometryPoseValid
+                && odometry.isPoseValid()
                 && Double.isFinite(fusDistanceIn)
                 && fusDistanceIn > 0 && fusDistanceIn <= MAX_DISTANCE_IN;
     }
@@ -2316,13 +2167,13 @@ public class turretSubsystem {
     public double getShooterDistanceIn() {
         return filteredDistanceIn;
     }
-    public double getRobotForwardVelocityInPerSec() { return robotForwardVelocityInPerSec; }
-    public double getRobotLeftVelocityInPerSec() { return robotLeftVelocityInPerSec; }
+    public double getRobotForwardVelocityInPerSec() { return odometry.getForwardVelocityInPerSec(); }
+    public double getRobotLeftVelocityInPerSec() { return odometry.getLeftVelocityInPerSec(); }
     public double getRobotHeadingRateDegPerSec() {
-        return Math.toDegrees(robotHeadingRateRadPerSec);
+        return Math.toDegrees(odometry.getHeadingRateRadPerSec());
     }
-    public boolean isOdometryRateValid() { return odometryRateValid; }
-    public boolean isOdometryPoseValid() { return odometryPoseValid; }
+    public boolean isOdometryRateValid() { return odometry.isRateValid(); }
+    public boolean isOdometryPoseValid() { return odometry.isPoseValid(); }
     public boolean isOdometryTrackingActive() { return odometryTrackingActive; }
     public TrackingState getTrackingState() { return trackingState; }
     public String getTrackingStateReason() { return trackingStateReason; }
