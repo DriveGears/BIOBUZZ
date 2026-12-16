@@ -12,7 +12,6 @@ import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.TX_MEDIA
 
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
-import com.qualcomm.hardware.limelightvision.Limelight3A;
 
 import java.util.List;
 
@@ -24,23 +23,7 @@ import java.util.List;
 public final class VisionTracker {
     private static final double EXTRA_LATENCY_MS = 10.0;
 
-    /** Every part the frame pipeline reads or feeds. */
-    public static final class Parts {
-        public Limelight3A limelight;
-        public LimelightPipeline pipeline;
-        public EncoderHistory encoderHistory;
-        public ClusterSelector selector;
-        public ClusterAimCalculator aimCalculator;
-        public DistanceFilter distance;
-        public MotionDetector motion;
-        public OdometryTracker odometry;
-        public FieldTargetFusion fusion;
-        public LandmarkTracker landmarks;
-        public BankAim bankAim;
-        public AimCalibration aimCalibration;
-    }
-
-    private final Parts p;
+    private final TurretParts p;
     private final double[] txHistory = new double[TX_MEDIAN_WINDOW];
 
     private String visibleTagIds = "none";
@@ -72,7 +55,7 @@ public final class VisionTracker {
     private double dbgRobotMoveDeg;
     private double dbgRawBearingDeg, dbgCalibratedBearingDeg;
 
-    public VisionTracker(Parts parts) {
+    public VisionTracker(TurretParts parts) {
         this.p = parts;
     }
 

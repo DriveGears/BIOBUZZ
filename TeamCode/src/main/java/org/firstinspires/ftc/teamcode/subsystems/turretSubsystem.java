@@ -32,7 +32,10 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.TagGeometry;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TrackingStateMachine;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TransitionEvents;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretIndicator;
+import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConfigSnapshot;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretMotorControl;
+import org.firstinspires.ftc.teamcode.subsystems.turret.TurretParts;
+import org.firstinspires.ftc.teamcode.subsystems.turret.TurretTelemetry;
 import org.firstinspires.ftc.teamcode.subsystems.turret.VisionTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretMath;
 
@@ -279,6 +282,7 @@ public class turretSubsystem {
     private final FieldTargetFusion fusion;
     private final LandmarkTracker landmarks;
     private final ClusterSelector selector = new ClusterSelector(this::onCellSwitch);
+    private final TurretParts parts = new TurretParts();
     private final VisionTracker vision;
     private final TurretMotorControl motor;
     private final TrackingStateMachine tracking;
@@ -313,7 +317,7 @@ public class turretSubsystem {
         aimCalculator = new ClusterAimCalculator(bankAim);
         fusion = new FieldTargetFusion(odometry, motion, bankAim, aimCalibration, this::event);
         landmarks = new LandmarkTracker(aimCalculator, motion, fusion);
-        VisionTracker.Parts parts = new VisionTracker.Parts();
+        parts.indicator = indicator;
         parts.limelight = robot.limelight;
         parts.pipeline = pipeline;
         parts.encoderHistory = encoderHistory;
@@ -327,12 +331,16 @@ public class turretSubsystem {
         parts.bankAim = bankAim;
         parts.aimCalibration = aimCalibration;
         vision = new VisionTracker(parts);
+        parts.vision = vision;
         motor = new TurretMotorControl(turretMotor, vision, fusion, landmarks, odometry,
                 aimCalibration, this::event);
+        parts.motor = motor;
         tracking = new TrackingStateMachine(vision, selector, landmarks, fusion, odometry);
         readiness = new AimReadiness(vision, selector, landmarks, motor, motion, distance,
                 this::event);
         transitions = new TransitionEvents(vision, fusion, motor, this::event);
+        parts.tracking = tracking;
+        parts.readiness = readiness;
         indicator.write(LED_MANUAL_POSITION);
     }
 
@@ -489,204 +497,12 @@ public class turretSubsystem {
 
     /** Snapshot of intentional calibration/controller values, excluding internal guards. */
     public static java.util.Map<String, String> configSnapshot() {
-        java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
-        m.put("turret.TUNE_VERSION", TUNE_VERSION);
-        m.put("turret.APRILTAG_PIPELINE", String.valueOf(APRILTAG_PIPELINE));
-        m.put("turret.TICKS_PER_DEGREE", String.valueOf(TICKS_PER_DEGREE));
-        m.put("turret.MIN_TURRET_TICKS", String.valueOf(MIN_TURRET_TICKS));
-        m.put("turret.MAX_TURRET_TICKS", String.valueOf(MAX_TURRET_TICKS));
-        m.put("turret.AIM_ANGLE_SCALE", String.valueOf(AIM_ANGLE_SCALE));
-        m.put("turret.AIM_OFFSET_DEG", String.valueOf(AIM_OFFSET_DEG));
-        m.put("turret.CAMERA_HEIGHT_IN", String.valueOf(CAMERA_HEIGHT_IN));
-        m.put("turret.CAMERA_UP_ANGLE_DEG", String.valueOf(CAMERA_UP_ANGLE_DEG));
-        m.put("turret.CAMERA_UPSIDE_DOWN", String.valueOf(CAMERA_UPSIDE_DOWN));
-        m.put("turret.CAMERA_LEFT_OF_SHOOTER_IN", String.valueOf(CAMERA_LEFT_OF_SHOOTER_IN));
-        m.put("turret.DEFAULT_TAG_HEIGHT_IN", String.valueOf(DEFAULT_TAG_HEIGHT_IN));
-        m.put("turret.BANK_AIM_CENTER_OFFSET_IN", String.valueOf(BANK_AIM_CENTER_OFFSET_IN));
-        m.put("turret.BANK_AIM_MAX_OFFSET_IN", String.valueOf(BANK_AIM_MAX_OFFSET_IN));
-        m.put("turret.BANK_AIM_FULL_SIDE_IN", String.valueOf(BANK_AIM_FULL_SIDE_IN));
-        m.put("turret.BANK_AIM_SWITCH_HYSTERESIS_IN",
-                String.valueOf(BANK_AIM_SWITCH_HYSTERESIS_IN));
-        m.put("turret.BANK_AIM_SWITCH_HOLD_MS", String.valueOf(BANK_AIM_SWITCH_HOLD_MS));
-        m.put("turret.POSITION_KP", String.valueOf(POSITION_KP));
-        m.put("turret.VELOCITY_KD", String.valueOf(VELOCITY_KD));
-        m.put("turret.STATIC_FRICTION_POWER", String.valueOf(STATIC_FRICTION_POWER));
-        m.put("turret.MOTOR_VELOCITY_FILTER_ALPHA",
-                String.valueOf(MOTOR_VELOCITY_FILTER_ALPHA));
-        m.put("turret.FIELD_TARGET_FILTER_ALPHA",
-                String.valueOf(FIELD_TARGET_FILTER_ALPHA));
-        m.put("turret.FUSION_RATE_FILTER_ALPHA",
-                String.valueOf(FUSION_RATE_FILTER_ALPHA));
-        m.put("turret.VISUAL_READY_MAX_AGE_MS", String.valueOf(VISUAL_READY_MAX_AGE_MS));
-        m.put("turret.ODOMETRY_FUSION_ENABLED", String.valueOf(ODOMETRY_FUSION_ENABLED));
-        m.put("turret.POSITION_TOLERANCE_TICKS", String.valueOf(POSITION_TOLERANCE_TICKS));
-        m.put("turret.TX_MEDIAN_WINDOW", String.valueOf(TX_MEDIAN_WINDOW));
-        m.put("turret.LANDMARK_ASSIST_ENABLED", String.valueOf(LANDMARK_ASSIST_ENABLED));
-        m.put("turret.LANDMARK_ROLL_MATCH_DEG", String.valueOf(LANDMARK_ROLL_MATCH_DEG));
-        m.put("turret.LANDMARK_MAX_LINK_AGE_MS", String.valueOf(LANDMARK_MAX_LINK_AGE_MS));
-        m.put("turret.VELOCITY_PREDICTION_ENABLED",
-                String.valueOf(VELOCITY_PREDICTION_ENABLED));
-        m.put("turret.VELOCITY_PREDICTION_LOOKAHEAD_MS",
-                String.valueOf(VELOCITY_PREDICTION_LOOKAHEAD_MS));
-        m.put("turret.VELOCITY_PREDICTION_MAX_LEAD_DEG",
-                String.valueOf(VELOCITY_PREDICTION_MAX_LEAD_DEG));
-        m.put("turret.MAX_TARGET_RATE_DEG_PER_SEC", String.valueOf(MAX_TARGET_RATE_DEG_PER_SEC));
-        m.put("turret.DISTANCE_RESEED_CONFIRM_FRAMES",
-                String.valueOf(DISTANCE_RESEED_CONFIRM_FRAMES));
-        m.put("turret.DISTANCE_RESEED_MATCH_IN",
-                String.valueOf(DISTANCE_RESEED_MATCH_IN));
-        m.put("turret.ODOMETRY_FORWARD_SIGN", String.valueOf(ODOMETRY_FORWARD_SIGN));
-        m.put("turret.ODOMETRY_LEFT_SIGN", String.valueOf(ODOMETRY_LEFT_SIGN));
-        m.put("turret.ODOMETRY_HEADING_SIGN", String.valueOf(ODOMETRY_HEADING_SIGN));
-        m.put("turret.ODOMETRY_BEARING_SIGN", String.valueOf(ODOMETRY_BEARING_SIGN));
-        return m;
+        return TurretConfigSnapshot.build();
     }
 
     /** Adds every turret diagnostic column to the current recorder row. */
     public void logTo(FlightRecorder r) {
-        r.put("tur_loop", loopCount);
-        r.put("tur_dt_ms", dbgDtMs);
-        r.put("tur_upd_us", dbgUpdateUs);
-        r.put("tur_odo_us", dbgOdoUs);
-        r.put("tur_vision_us", dbgVisionUs);
-        r.put("tur_ctrl_us", dbgControlUs);
-
-        r.put("tur_auto", autoAimEnabled);
-        r.put("tur_ticks", lastTicks);
-        r.put("tur_raw_encoder_ticks", robot.getTurretRawEncoderTicks());
-        r.put("tur_zero_offset_ticks", robot.getTurretEncoderZeroTicks());
-        r.put("tur_target_ticks", motor.getTargetTicks());
-        r.put("tur_control_target_ticks", motor.getControlTargetTicks());
-        r.put("tur_requested_target_ticks", motor.getRequestedTargetTicks());
-        r.put("tur_target_wrapped", motor.isTargetWrapped());
-        r.put("tur_pos_err", motor.getControlTargetTicks() - lastTicks);
-        r.put("tur_vel_filt", motor.getFilteredVelocityTps());
-        r.put("tur_vel_raw", motor.getRawVelocityTps());
-        r.put("tur_tgt_vel", motor.getTargetVelocityTicksPerSecond());
-        r.put("tur_power", motor.getAppliedPower());
-        r.put("tur_manual_power", motor.getManualPower());
-        r.put("tur_p", motor.getP());
-        r.put("tur_d", motor.getD());
-        // Retained as zero-valued columns so older log-analysis sheets still import.
-        r.put("tur_kv", 0);
-        r.put("tur_i", 0);
-        r.put("tur_stiction", motor.getStiction());
-        r.put("tur_near_stall_hold", motor.isStallHolding());
-        r.put("tur_prox_scale", motor.getScale());
-        r.put("tur_raw_power", motor.getRawPower());
-        r.put("tur_desired_power", motor.getDesiredPower());
-        r.put("tur_saturated", motor.isSaturated());
-        r.put("tur_current_a", lastCurrentA);
-        r.put("batt_v", lastBatteryV);
-        r.put("tur_led_enabled", robot.isShooterIndicatorEnabled());
-        r.put("tur_led_position", indicator.getPosition());
-
-        r.put("vis_pipeline", pipeline.getReportedPipeline());
-        r.put("vis_pipeline_ready", pipeline.isReady());
-        r.put("vis_pipeline_switch_ok", pipeline.wasSwitchAccepted());
-        r.put("vis_visible", vision.isTargetVisible());
-        r.put("vis_fusion_trusted", vision.isDirectVisionFusionTrusted());
-        r.put("vis_tags", vision.getVisibleTagCount());
-        r.put("vis_all_tags", vision.getAllVisibleTagCount());
-        r.put("vis_biobuzz_tag_mask", vision.getVisibleTagMask());
-        r.put("vis_selected_tag_mask", selector.getSelectedFirstId() >= 30 && selector.getSelectedFirstId() <= 42
-                ? vision.getVisibleTagMask() & (15 << (selector.getSelectedFirstId() - 30)) : 0);
-        r.put("vis_candidate_clusters", vision.getVisibleClusterCount());
-        r.put("vis_selected_tag_id", selector.getSelectedTagId());
-        r.put("vis_selected_cluster_id", selector.getSelectedFirstId());
-        r.put("vis_cluster_roll_deg", selector.getSelectedRollDeg());
-        r.put("vis_new_frame", vision.isNewFrameThisLoop());
-        r.put("vis_frames_total", vision.getFramesTotal());
-        r.put("vis_frame_interval_ms", vision.getFrameIntervalMs());
-        r.put("vis_staleness_ms", vision.getStalenessMs());
-        r.put("vis_capture_lat_ms", vision.getCaptureLatencyMs());
-        r.put("vis_targeting_lat_ms", vision.getTargetingLatencyMs());
-        r.put("vis_total_lat_ms", vision.getLastLatencyMs());
-        r.put("vis_raw_tx", vision.getRawTxDeg());
-        r.put("vis_filt_tx", vision.getFilteredTxDeg());
-        r.put("vis_err_deg", vision.getLastVisionErrorDeg());
-        r.put("vis_ticks_at_capture", vision.getTicksAtCapture());
-        r.put("vis_turret_move_deg", vision.getTurretMoveDeg());
-        r.put("vis_robot_move_deg", vision.getRobotMoveDeg());
-        r.put("vis_motion_delta_deg", motor.getVisionMotionDeltaDeg());
-        r.put("vis_gain", vision.getGain());
-        r.put("vis_measured_target_ticks", vision.getMeasuredTargetTicks());
-        r.put("aim_raw_bearing_deg", vision.getRawBearingDeg());
-        r.put("aim_calibrated_bearing_deg", vision.getCalibratedBearingDeg());
-        r.put("aim_base_offset_deg", AIM_OFFSET_DEG);
-        r.put("aim_runtime_trim_deg", aimCalibration.getRuntimeTrimDeg());
-        r.put("aim_total_offset_deg", getTotalAimOffsetDeg());
-        r.put("aim_angle_scale", AIM_ANGLE_SCALE);
-        r.put("aim_camera_side_in", bankAim.getCameraSideOfClusterIn());
-        r.put("aim_shooter_side_in", bankAim.getShooterSideOfClusterIn());
-        r.put("aim_bank_offset_in", bankAim.getOffsetIn());
-        r.put("aim_bank_correction_deg", bankAim.getCorrectionDeg());
-        r.put("aim_bank_side_sign", bankAim.getSideSign());
-        r.put("aim_bank_switch_remaining_ms", getBankAimSwitchRemainingMs());
-        r.put("vis_stable_frames", vision.getStableAimFrames());
-        r.put("vis_geometry_ok", aimCalculator.isGeometryValid());
-        r.put("vis_dist_raw_in", distance.getRawIn());
-        r.put("vis_dist_in", distance.getFilteredIn());
-        r.put("vis_dist_pending_in", distance.getPendingIn());
-        r.put("vis_dist_pending_frames", distance.getPendingFrames());
-        r.put("vis_dist_frozen_for_shot", distance.isFrozenAfterShot());
-        r.put("vis_fused_range_disagreement_in", getRangeDisagreementIn());
-        r.put("vis_target_age_ms", Math.min(getTargetAgeMs(), 99999));
-        r.put("vis_correction_age_ms", Math.min(getVisualCorrectionAgeMs(), 99999));
-
-        r.put("aim_ready", readiness.isReady());
-        r.put("aim_source", tracking.getState().ordinal());
-        r.put("aim_ready_after_stop_ms", readiness.getReadyAfterStopMs());
-        r.put("aim_ready_after_enable_ms", readiness.getReadyAfterEnableMs());
-
-        r.put("odo_valid", odometry.isRateValid());
-        r.put("odo_age_ms", clock.milliseconds() - odometry.getLastReadMs());
-        r.put("odo_read_us", odometry.getReadUs());
-        r.put("odo_status", odometry.getStatusOrdinal());
-        r.put("odo_status_rejects", odometry.getStatusRejects());
-        r.put("odo_jump_rejects", odometry.getJumpRejects());
-        r.put("odo_hist_miss", fusion.getPoseHistoryMisses());
-        r.put("fus_enabled", ODOMETRY_FUSION_ENABLED);
-        r.put("fus_valid", fusion.isValid());
-        r.put("fus_frames", fusion.getFrames());
-        r.put("fus_reseeds", fusion.getReseeds());
-        r.put("fus_pending_frames", fusion.getPendingFrames());
-        r.put("cluster_pending_id", selector.getPendingFirstId());
-        r.put("cluster_pending_frames", selector.getPendingFrames());
-        r.put("fus_x", fusion.isValid() ? fusion.getX() : Double.NaN);
-        r.put("fus_y", fusion.isValid() ? fusion.getY() : Double.NaN);
-        r.put("fus_meas_x", fusion.getMeasX());
-        r.put("fus_meas_y", fusion.getMeasY());
-        r.put("fus_resid_deg", vision.isNewFrameThisLoop() ? fusion.getResidDeg() : Double.NaN);
-        r.put("fus_resid_in", vision.isNewFrameThisLoop() ? fusion.getResidIn() : Double.NaN);
-        r.put("fus_bearing_deg", fusion.getBearingDeg());
-        r.put("fus_dist_in", fusion.getDistanceIn());
-        r.put("fus_target_ticks", fusion.getTargetTicks());
-        r.put("fus_minus_meas_ticks", vision.isNewFrameThisLoop() ? fusion.getMinusMeasTicks() : Double.NaN);
-        r.put("fus_minus_setpoint_ticks", fusion.isValid() ? fusion.getTargetTicks() - motor.getTargetTicks() : Double.NaN);
-        r.put("fus_rate_dps", fusion.getRateDps());
-        r.put("fus_prediction_lead_deg", fusion.getPredictionLeadDeg());
-        r.put("landmark_active", landmarks.isActive());
-        r.put("landmark_source_cluster", landmarks.getSourceClusterFirstId());
-        r.put("landmark_stable_frames", landmarks.getStableFrames());
-        r.put("landmark_link_count", getLandmarkLinkCount());
-        r.put("tur_target_clamped", motor.isTargetClamped());
-        r.put("tur_hard_limit_fault", hardLimitFault);
-        r.put("odo_x_in", odometry.getFieldXIn());
-        r.put("odo_y_in", odometry.getFieldYIn());
-        r.put("odo_heading_deg", Math.toDegrees(odometry.getFieldHeadingRad()));
-        r.put("odo_vfwd", odometry.getForwardVelocityInPerSec());
-        r.put("odo_vleft", odometry.getLeftVelocityInPerSec());
-        r.put("odo_heading_rate", Math.toDegrees(odometry.getHeadingRateRadPerSec()));
-        r.put("odo_speed", motion.getSpeedInPerSec());
-        r.put("robot_stopped", motion.isStopped());
-        // Keep bearing_deg useful during vision loss: it is the current bearing
-        // to the saved field point. Preserve the last raw vision bearing in its
-        // own column so the two values cannot be mistaken for each other.
-        r.put("bearing_deg", Double.isFinite(fusion.getBearingDeg())
-                ? fusion.getBearingDeg() : vision.getLastRobotBearingDeg());
-        r.put("vision_bearing_deg", vision.getLastRobotBearingDeg());
-        r.put("odo_tracking", tracking.isOdometryTrackingActive());
+        TurretTelemetry.logTo(r, this, parts);
     }
 
     private static double wrapDeg(double d) {
