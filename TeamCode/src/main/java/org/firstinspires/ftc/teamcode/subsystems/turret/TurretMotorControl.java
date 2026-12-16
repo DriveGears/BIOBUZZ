@@ -203,11 +203,16 @@ public final class TurretMotorControl {
         targetTicksInitialized = false;
     }
 
-    /** forgetTarget() plus clearing the blind-sector hold and the stall guard. */
-    public void resetAim() {
-        targetTicksInitialized = false;
+    /** Clears the blind-sector hold and the stall guard. */
+    public void clearHolds() {
         softLimits.clearBlindSectorHold();
         stallGuard.reset();
+    }
+
+    /** forgetTarget() plus clearHolds(). */
+    public void resetAim() {
+        targetTicksInitialized = false;
+        clearHolds();
     }
 
     /** Power off now (bypasses the write filter). */
