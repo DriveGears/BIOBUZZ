@@ -21,6 +21,7 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.AimCalibration;
 import org.firstinspires.ftc.teamcode.subsystems.turret.DistanceFilter;
 import org.firstinspires.ftc.teamcode.subsystems.turret.EncoderHistory;
 import org.firstinspires.ftc.teamcode.subsystems.turret.FieldTargetFusion;
+import org.firstinspires.ftc.teamcode.subsystems.turret.LandmarkTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.LimelightPipeline;
 import org.firstinspires.ftc.teamcode.subsystems.turret.MotionDetector;
 import org.firstinspires.ftc.teamcode.subsystems.turret.OdometryTracker;
@@ -271,6 +272,7 @@ public class turretSubsystem {
     private final BankAim bankAim;
     private final ClusterAimCalculator aimCalculator;
     private final FieldTargetFusion fusion;
+    private final LandmarkTracker landmarks;
     private final double[] txHistory = new double[TX_MEDIAN_WINDOW];
 
     private boolean autoAimEnabled;
@@ -339,16 +341,6 @@ public class turretSubsystem {
     private int pendingClusterFirstId = -1;
     private int pendingClusterFrames;
     private double pendingClusterLastFrameTimestamp = Double.NaN;
-    private final boolean[] landmarkLinkValid = new boolean[TagGeometry.CLUSTER_SLOT_COUNT];
-    private final double[] landmarkToTargetXIn = new double[TagGeometry.CLUSTER_SLOT_COUNT];
-    private final double[] landmarkToTargetYIn = new double[TagGeometry.CLUSTER_SLOT_COUNT];
-    private final double[] landmarkReferenceRollDeg = new double[TagGeometry.CLUSTER_SLOT_COUNT];
-    private final double[] landmarkLinkLearnedMs = new double[TagGeometry.CLUSTER_SLOT_COUNT];
-    private int landmarkLinksTargetClusterFirstId = -1;
-    private boolean landmarkVisionActive;
-    private int landmarkSourceClusterFirstId = -1;
-    private int landmarkStableFrames;
-    private double lastLandmarkAssistMs = -1;
     private long framesTotal;
     private double lastFrameWallMs = -1;
     private double frameIntervalMs;
@@ -391,6 +383,7 @@ public class turretSubsystem {
         bankAim = new BankAim(clock, this::event);
         aimCalculator = new ClusterAimCalculator(bankAim);
         fusion = new FieldTargetFusion(odometry, motion, bankAim, aimCalibration, this::event);
+        landmarks = new LandmarkTracker(aimCalculator, motion, fusion);
         indicator.write(LED_MANUAL_POSITION);
     }
 
@@ -434,7 +427,7 @@ public class turretSubsystem {
         directVisionFusionTrusted = false;
         targetTicksInitialized = false;
         fusion.invalidate();
-        clearLandmarkLinks();
+        landmarks.clear();
         blindSectorHoldTicks = Double.NaN;
         resetNearTargetStallSafety();
         fusion.clearPending();
@@ -473,7 +466,7 @@ public class turretSubsystem {
         manualPower = 0;
         encoderHistory.clear();
         motorVelocityInitialized = false;
-        clearLandmarkLinks();
+        landmarks.clear();
         resetMeasurementHistory(true);
     }
 
@@ -496,7 +489,7 @@ public class turretSubsystem {
             // A forced pose resync changes the coordinate frame underneath the
             // saved field point, so discard it instead of steering to stale coordinates.
             fusion.invalidate();
-            clearLandmarkLinks();
+            landmarks.clear();
             event("ODO_RESYNC_FIELD_TARGET_CLEARED");
         }
         odometry.expireIfStale(nowMs);
@@ -551,9 +544,9 @@ public class turretSubsystem {
             trackingState = TrackingState.HOLD;
             trackingStateReason = "confirming upward CELL switch";
         } else if (ODOMETRY_FUSION_ENABLED
-                && landmarkVisionActive
-                && lastLandmarkAssistMs >= 0
-                && nowMs - lastLandmarkAssistMs <= MAX_RESULT_AGE_MS
+                && landmarks.isActive()
+                && landmarks.getLastAssistMs() >= 0
+                && nowMs - landmarks.getLastAssistMs() <= MAX_RESULT_AGE_MS
                 && fusion.isValid() && odometry.isPoseValid() && Double.isFinite(fusion.getTargetTicks())) {
             trackingState = TrackingState.LANDMARK;
             trackingStateReason = "non-target tag correcting saved CELL";
@@ -595,7 +588,7 @@ public class turretSubsystem {
                 || trackingState == TrackingState.ODOMETRY
                 || briefVisionDropout;
         boolean currentVisualStable = (trackingState == TrackingState.LANDMARK
-                && landmarkStableFrames >= LANDMARK_STABLE_FRAMES)
+                && landmarks.getStableFrames() >= LANDMARK_STABLE_FRAMES)
                 || (trackingState == TrackingState.VISION
                 && stableAimFrames >= AIM_STABLE_FRAMES);
         if (currentVisualStable) lastStableVisualMs = nowMs;
@@ -607,7 +600,7 @@ public class turretSubsystem {
         boolean settled = !autoAimEnabled
                 || (Math.abs(controlTargetTicks - currentTicks) <= READY_POSITION_TOL_TICKS
                 && Math.abs(filteredMotorVelocityTicksPerSecond) <= READY_MAX_VELOCITY_TPS);
-        double lastVisualCorrectionMs = Math.max(lastTargetSeenMs, lastLandmarkAssistMs);
+        double lastVisualCorrectionMs = Math.max(lastTargetSeenMs, landmarks.getLastAssistMs());
         boolean visualCorrectionRecent = lastVisualCorrectionMs >= 0
                 && nowMs - lastVisualCorrectionMs <= Math.max(0, VISUAL_READY_MAX_AGE_MS);
         boolean wasReady = aimReady;
@@ -881,9 +874,9 @@ public class turretSubsystem {
         r.put("fus_minus_setpoint_ticks", fusion.isValid() ? fusion.getTargetTicks() - targetTicks : Double.NaN);
         r.put("fus_rate_dps", fusion.getRateDps());
         r.put("fus_prediction_lead_deg", fusion.getPredictionLeadDeg());
-        r.put("landmark_active", landmarkVisionActive);
-        r.put("landmark_source_cluster", landmarkSourceClusterFirstId);
-        r.put("landmark_stable_frames", landmarkStableFrames);
+        r.put("landmark_active", landmarks.isActive());
+        r.put("landmark_source_cluster", landmarks.getSourceClusterFirstId());
+        r.put("landmark_stable_frames", landmarks.getStableFrames());
         r.put("landmark_link_count", getLandmarkLinkCount());
         r.put("tur_target_clamped", targetClamped);
         r.put("tur_hard_limit_fault", hardLimitFault);
@@ -933,11 +926,7 @@ public class turretSubsystem {
             directVisionFusionTrusted = false;
             aimCalculator.markGeometryInvalid();
             stableAimFrames = 0;
-            if (lastLandmarkAssistMs < 0
-                    || nowMs - lastLandmarkAssistMs > MAX_RESULT_AGE_MS) {
-                landmarkVisionActive = false;
-                landmarkStableFrames = 0;
-            }
+            landmarks.deactivateIfStale(nowMs);
             return;
         }
 
@@ -964,18 +953,15 @@ public class turretSubsystem {
             aimCalculator.markGeometryInvalid();
             stableAimFrames = 0;
             if (pendingClusterFrames == 0) {
-                updateFusionFromLandmarks(
-                        nowMs, captureTimeMs, ticksAtCapture, candidates);
+                landmarks.updateFusion(nowMs, captureTimeMs, ticksAtCapture,
+                        candidates, selectedClusterFirstId);
             } else {
-                landmarkVisionActive = false;
-                landmarkStableFrames = 0;
+                landmarks.deactivate();
             }
             return;
         }
 
-        landmarkVisionActive = false;
-        landmarkStableFrames = 0;
-        landmarkSourceClusterFirstId = -1;
+        landmarks.onTargetVisible();
         ClusterAim clusterAim = aimCalculator.calculate(
                 clusterTags, selectedClusterFirstId, true, motion.isStopped());
         if (!Double.isFinite(clusterAim.txDeg)) {
@@ -1034,8 +1020,8 @@ public class turretSubsystem {
                     nowMs, targetMeasurement, "target");
             directVisionFusionTrusted = accepted;
             if (accepted) {
-                learnLandmarkLinks(nowMs, captureTimeMs, ticksAtCapture,
-                        targetMeasurement, candidates);
+                landmarks.learnLinks(nowMs, captureTimeMs, ticksAtCapture,
+                        targetMeasurement, candidates, selectedClusterFirstId);
             }
         } else {
             // A feed can shake/occlude the image; keep using the last trusted
@@ -1124,7 +1110,7 @@ public class turretSubsystem {
                 || trackingState == TrackingState.ODOMETRY)
                 && Double.isFinite(fusion.getTargetTicks())) {
             targetTicks = fusion.getTargetTicks();
-            double lastVisualMs = Math.max(lastTargetSeenMs, lastLandmarkAssistMs);
+            double lastVisualMs = Math.max(lastTargetSeenMs, landmarks.getLastAssistMs());
             boolean recentVisualCorrection = lastVisualMs >= 0
                     && nowMs - lastVisualMs <= Math.max(0, VISUAL_READY_MAX_AGE_MS);
             if (trackingState == TrackingState.ODOMETRY && !recentVisualCorrection) {
@@ -1370,7 +1356,7 @@ public class turretSubsystem {
                 return empty;
             }
             selectedClusterFirstId = selected.firstId;
-            clearLandmarkLinks();
+            landmarks.clear();
             bankAim.reset();
             targetTicksInitialized = false;
             // Keep the previous field point until updateFusionFromFrame accepts
@@ -1396,136 +1382,6 @@ public class turretSubsystem {
         pendingClusterFirstId = -1;
         pendingClusterFrames = 0;
         pendingClusterLastFrameTimestamp = Double.NaN;
-    }
-
-    private void clearLandmarkLinks() {
-        Arrays.fill(landmarkLinkValid, false);
-        Arrays.fill(landmarkToTargetXIn, Double.NaN);
-        Arrays.fill(landmarkToTargetYIn, Double.NaN);
-        Arrays.fill(landmarkReferenceRollDeg, Double.NaN);
-        Arrays.fill(landmarkLinkLearnedMs, Double.NaN);
-        landmarkLinksTargetClusterFirstId = -1;
-        landmarkVisionActive = false;
-        landmarkSourceClusterFirstId = -1;
-        landmarkStableFrames = 0;
-        lastLandmarkAssistMs = -1;
-    }
-
-    /**
-     * Learns where other visible moving clusters are relative to the current
-     * shooting target. The relation is discarded whenever the target CELL changes.
-     */
-    private void learnLandmarkLinks(
-            double nowMs,
-            double captureTimeMs,
-            double ticksAtCapture,
-            double[] targetMeasurement,
-            List<ClusterCandidate> candidates) {
-        if (!LANDMARK_ASSIST_ENABLED || targetMeasurement == null
-                || selectedClusterFirstId < 0) return;
-
-        if (landmarkLinksTargetClusterFirstId != selectedClusterFirstId) {
-            clearLandmarkLinks();
-            landmarkLinksTargetClusterFirstId = selectedClusterFirstId;
-        }
-        for (ClusterCandidate candidate : candidates) {
-            if (candidate.firstId == selectedClusterFirstId) continue;
-            int slot = TagGeometry.clusterSlotForFirstId(candidate.firstId);
-            if (slot < 0) continue;
-            double[] landmarkMeasurement = clusterFieldMeasurement(
-                    candidate, captureTimeMs, ticksAtCapture);
-            if (landmarkMeasurement == null) continue;
-            landmarkToTargetXIn[slot] = targetMeasurement[0] - landmarkMeasurement[0];
-            landmarkToTargetYIn[slot] = targetMeasurement[1] - landmarkMeasurement[1];
-            landmarkReferenceRollDeg[slot] = candidate.rollDeg;
-            landmarkLinkLearnedMs[slot] = nowMs;
-            landmarkLinkValid[slot] = true;
-        }
-    }
-
-    /** Uses the strongest unchanged learned cluster to correct target memory. */
-    private boolean updateFusionFromLandmarks(
-            double nowMs,
-            double captureTimeMs,
-            double ticksAtCapture,
-            List<ClusterCandidate> candidates) {
-        landmarkVisionActive = false;
-        if (!LANDMARK_ASSIST_ENABLED || !fusion.isValid()
-                || landmarkLinksTargetClusterFirstId != selectedClusterFirstId) {
-            landmarkStableFrames = 0;
-            landmarkSourceClusterFirstId = -1;
-            return false;
-        }
-
-        ClusterCandidate best = null;
-        for (ClusterCandidate candidate : candidates) {
-            int slot = TagGeometry.clusterSlotForFirstId(candidate.firstId);
-            if (slot < 0 || !landmarkLinkValid[slot]) continue;
-            if (nowMs - landmarkLinkLearnedMs[slot]
-                    > Math.max(0, LANDMARK_MAX_LINK_AGE_MS)) continue;
-            double rollDifference = Math.abs(wrapDeg(
-                    candidate.rollDeg - landmarkReferenceRollDeg[slot]));
-            if (rollDifference > Math.max(0, LANDMARK_ROLL_MATCH_DEG)) continue;
-            if (best == null
-                    || candidate.tags.size() > best.tags.size()
-                    || (candidate.tags.size() == best.tags.size()
-                    && candidate.totalArea > best.totalArea)) {
-                best = candidate;
-            }
-        }
-        if (best == null) {
-            landmarkStableFrames = 0;
-            landmarkSourceClusterFirstId = -1;
-            return false;
-        }
-
-        int slot = TagGeometry.clusterSlotForFirstId(best.firstId);
-        double[] landmarkMeasurement = clusterFieldMeasurement(
-                best, captureTimeMs, ticksAtCapture);
-        if (landmarkMeasurement == null) {
-            landmarkStableFrames = 0;
-            return false;
-        }
-        double[] inferredTarget = new double[]{
-                landmarkMeasurement[0] + landmarkToTargetXIn[slot],
-                landmarkMeasurement[1] + landmarkToTargetYIn[slot]};
-        boolean accepted = fusion.updateFromFieldMeasurement(
-                nowMs, inferredTarget, "landmark-" + best.firstId);
-        if (!accepted) {
-            landmarkStableFrames = 0;
-            return false;
-        }
-
-        if (landmarkSourceClusterFirstId == best.firstId) {
-            landmarkStableFrames++;
-        } else {
-            landmarkSourceClusterFirstId = best.firstId;
-            landmarkStableFrames = 1;
-        }
-        landmarkVisionActive = true;
-        lastLandmarkAssistMs = nowMs;
-        return true;
-    }
-
-    /** Field-space center of any visible CELL cluster at the frame capture time. */
-    private double[] clusterFieldMeasurement(
-            ClusterCandidate candidate,
-            double captureTimeMs,
-            double ticksAtCapture) {
-        ClusterAim aim = aimCalculator.calculate(
-                candidate.tags, candidate.firstId, false, motion.isStopped());
-        if (!Double.isFinite(aim.txDeg)) return null;
-        double distanceIn = aim.horizontalDistanceIn;
-        if (!Double.isFinite(distanceIn)) {
-            int tagId = TagGeometry.minimumTagId(candidate.tags);
-            distanceIn = TagGeometry.estimateTagFloorForwardFromTy(
-                    aim.averageTyDeg, tagId, candidate.firstId);
-        }
-        if (!Double.isFinite(distanceIn) || distanceIn < 1.0
-                || distanceIn > MAX_DISTANCE_IN) return null;
-        double bearingDeg = aim.txDeg
-                + ticksAtCapture / (AIM_DIRECTION_SIGN * TICKS_PER_DEGREE);
-        return fusion.fieldMeasurementFromFrame(captureTimeMs, bearingDeg, distanceIn);
     }
 
     private void updateVisibleTagText(List<LLResultTypes.FiducialResult> tags) {
@@ -1593,7 +1449,7 @@ public class turretSubsystem {
         blindSectorHoldTicks = Double.NaN;
         resetNearTargetStallSafety();
         bankAim.reset();
-        clearLandmarkLinks();
+        landmarks.clear();
         fusion.clearPending();
         resetMeasurementHistory(false);
     }
@@ -1611,12 +1467,8 @@ public class turretSubsystem {
     public boolean isLandmarkTrackingActive() {
         return trackingState == TrackingState.LANDMARK;
     }
-    public int getLandmarkSourceClusterFirstId() { return landmarkSourceClusterFirstId; }
-    public int getLandmarkLinkCount() {
-        int count = 0;
-        for (boolean valid : landmarkLinkValid) if (valid) count++;
-        return count;
-    }
+    public int getLandmarkSourceClusterFirstId() { return landmarks.getSourceClusterFirstId(); }
+    public int getLandmarkLinkCount() { return landmarks.getLinkCount(); }
     public double getPredictionLeadDeg() { return fusion.getPredictionLeadDeg(); }
     public double getTargetBearingRateDegPerSec() { return fusion.getRateDps(); }
     public double getFieldTargetXIn() { return fusion.isValid() ? fusion.getX() : Double.NaN; }
@@ -1666,7 +1518,7 @@ public class turretSubsystem {
                 ? Double.POSITIVE_INFINITY : clock.milliseconds() - lastTargetSeenMs;
     }
     public double getVisualCorrectionAgeMs() {
-        double lastVisualCorrectionMs = Math.max(lastTargetSeenMs, lastLandmarkAssistMs);
+        double lastVisualCorrectionMs = Math.max(lastTargetSeenMs, landmarks.getLastAssistMs());
         return lastVisualCorrectionMs < 0
                 ? Double.POSITIVE_INFINITY : clock.milliseconds() - lastVisualCorrectionMs;
     }
