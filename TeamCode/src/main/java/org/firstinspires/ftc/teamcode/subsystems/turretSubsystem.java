@@ -19,6 +19,7 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterAimCalculator;
 import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterCandidate;
 import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterSelector;
 import org.firstinspires.ftc.teamcode.subsystems.turret.AimCalibration;
+import org.firstinspires.ftc.teamcode.subsystems.turret.AimReadiness;
 import org.firstinspires.ftc.teamcode.subsystems.turret.DistanceFilter;
 import org.firstinspires.ftc.teamcode.subsystems.turret.EncoderHistory;
 import org.firstinspires.ftc.teamcode.subsystems.turret.FieldTargetFusion;
@@ -28,6 +29,8 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.MotionDetector;
 import org.firstinspires.ftc.teamcode.subsystems.turret.OdometryTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.SoftLimits;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TagGeometry;
+import org.firstinspires.ftc.teamcode.subsystems.turret.TrackingStateMachine;
+import org.firstinspires.ftc.teamcode.subsystems.turret.TransitionEvents;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretIndicator;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretMotorControl;
 import org.firstinspires.ftc.teamcode.subsystems.turret.VisionTracker;
@@ -278,17 +281,11 @@ public class turretSubsystem {
     private final ClusterSelector selector = new ClusterSelector(this::onCellSwitch);
     private final VisionTracker vision;
     private final TurretMotorControl motor;
+    private final TrackingStateMachine tracking;
+    private final AimReadiness readiness;
+    private final TransitionEvents transitions;
 
     private boolean autoAimEnabled;
-
-    /** True while a saved field-space hive is driving aim without live vision. */
-    private boolean odometryTrackingActive;
-    private TrackingState trackingState = TrackingState.MANUAL;
-    private TrackingState lastTrackingStateForEvents = TrackingState.MANUAL;
-    private String trackingStateReason = "manual control";
-
-    private boolean aimReady;
-
 
     // ---- diagnostics (read by logTo / events)
     private FlightRecorder rec;
@@ -296,18 +293,7 @@ public class turretSubsystem {
     private long loopCount;
     private double dbgDtMs;
     private double dbgOdoUs, dbgVisionUs, dbgControlUs, dbgUpdateUs;
-    private double autoAimOnMs = -1;
-    private double readyAfterStopMs = Double.NaN;
-    private double readyAfterEnableMs = Double.NaN;
-    /** Last time a direct or landmark source had enough stable frames for readiness. */
-    private double lastStableVisualMs = -1;
-    private boolean readyReported;
-    private boolean lastTargetVisibleForEvents;
-    private boolean lastAtLimitForEvents;
-    private boolean lastClampedForEvents;
-    private boolean lastWrappedForEvents;
     private boolean hardLimitFault;
-    private boolean lastHardLimitFaultForEvents;
     private double lastBatteryV = Double.NaN;
     private double lastCurrentA = Double.NaN;
     private double lastSlowSampleMs = -1000;
@@ -343,6 +329,10 @@ public class turretSubsystem {
         vision = new VisionTracker(parts);
         motor = new TurretMotorControl(turretMotor, vision, fusion, landmarks, odometry,
                 aimCalibration, this::event);
+        tracking = new TrackingStateMachine(vision, selector, landmarks, fusion, odometry);
+        readiness = new AimReadiness(vision, selector, landmarks, motor, motion, distance,
+                this::event);
+        transitions = new TransitionEvents(vision, fusion, motor, this::event);
         indicator.write(LED_MANUAL_POSITION);
     }
 
@@ -357,15 +347,12 @@ public class turretSubsystem {
     public void setAutoAimEnabled(boolean enabled) {
         if (autoAimEnabled == enabled) return;
         autoAimEnabled = enabled;
-        autoAimOnMs = enabled ? clock.milliseconds() : -1;
-        readyAfterEnableMs = Double.NaN;
-        readyAfterStopMs = Double.NaN;
-        readyReported = false;
+        readiness.onAutoAimChanged(enabled, clock.milliseconds());
         event("AUTOAIM " + (enabled ? "ON" : "OFF") + " ticks=" + lastTicks
                 + " visible=" + vision.isTargetVisible() + " robotStopped=" + motion.isStopped());
         motor.resetAim();
         vision.resetStableFrames();
-        aimReady = false;
+        readiness.clearReady();
         resetMeasurementHistory(true);
     }
 
@@ -450,26 +437,26 @@ public class turretSubsystem {
         odometry.expireIfStale(nowMs);
         long t1 = System.nanoTime();
         if (motion.update(nowMs, odometry)) {
-            readyAfterStopMs = Double.NaN;
-            readyReported = false;
+            readiness.onRobotStopped();
             event(String.format(java.util.Locale.US,
                     "ROBOT_STOPPED ticks=%d visible=%s ready=%s visErr=%+.2f",
-                    lastTicks, vision.isTargetVisible(), aimReady, vision.getLastVisionErrorDeg()));
+                    lastTicks, vision.isTargetVisible(), readiness.isReady(), vision.getLastVisionErrorDeg()));
         }
         encoderHistory.save(nowMs, currentTicks);
         vision.update(nowMs, currentTicks);
         fusion.updatePrediction();
-        updateTrackingState(nowMs);
+        tracking.update(nowMs, hardLimitFault, autoAimEnabled);
         long t2 = System.nanoTime();
 
         if (autoAimEnabled) {
-            motor.applyAutomatic(nowMs, currentTicks, trackingState);
+            motor.applyAutomatic(nowMs, currentTicks, tracking.getState());
         } else {
             motor.applyManual(currentTicks);
         }
-        updateReadyState(nowMs, currentTicks);
-        indicator.update(autoAimEnabled, aimReady, trackingState);
-        emitTransitionEvents(nowMs, currentTicks);
+        readiness.update(nowMs, currentTicks, autoAimEnabled, tracking.getState());
+        indicator.update(autoAimEnabled, readiness.isReady(), tracking.getState());
+        transitions.update(currentTicks, tracking.getState(), tracking.getReason(), hardLimitFault);
+        sampleCurrentAndBattery(nowMs);
         long t3 = System.nanoTime();
 
         dbgOdoUs = (t1 - t0) / 1000.0;
@@ -478,157 +465,8 @@ public class turretSubsystem {
         dbgUpdateUs = (t3 - updateStartNs) / 1000.0;
     }
 
-    /**
-     * Selects exactly one command source. Vision always wins while visible.
-     * A very short dropout holds the last vision setpoint so a single missed
-     * camera frame cannot make the command chatter between vision and odometry.
-     * A real loss then falls back to the saved field target through odometry.
-     */
-    private void updateTrackingState(double nowMs) {
-        if (hardLimitFault) {
-            trackingState = TrackingState.FAULT;
-            trackingStateReason = "encoder outside hard limit";
-        } else if (!autoAimEnabled) {
-            trackingState = TrackingState.MANUAL;
-            trackingStateReason = "driver control";
-        } else if (vision.isTargetVisible()) {
-            trackingState = TrackingState.VISION;
-            trackingStateReason = "fresh allowed AprilTag";
-        } else if (selector.getPendingFrames() > 0) {
-            trackingState = TrackingState.HOLD;
-            trackingStateReason = "confirming upward CELL switch";
-        } else if (ODOMETRY_FUSION_ENABLED
-                && landmarks.isActive()
-                && landmarks.getLastAssistMs() >= 0
-                && nowMs - landmarks.getLastAssistMs() <= MAX_RESULT_AGE_MS
-                && fusion.isValid() && odometry.isPoseValid() && Double.isFinite(fusion.getTargetTicks())) {
-            trackingState = TrackingState.LANDMARK;
-            trackingStateReason = "non-target tag correcting saved CELL";
-        } else if (vision.getLastTargetSeenMs() >= 0
-                && nowMs - vision.getLastTargetSeenMs() <= MAX_RESULT_AGE_MS
-                && !odometry.isMotionActive()) {
-            trackingState = TrackingState.HOLD;
-            trackingStateReason = "brief vision dropout";
-        } else if (ODOMETRY_FUSION_ENABLED
-                && fusion.isValid()
-                && odometry.isPoseValid() && Double.isFinite(fusion.getTargetTicks())) {
-            trackingState = TrackingState.ODOMETRY;
-            trackingStateReason = "reacquiring saved hive with odometry";
-        } else {
-            trackingState = TrackingState.HOLD;
-            if (!fusion.isValid()) {
-                trackingStateReason = "no saved hive";
-            } else if (!odometry.isPoseValid()) {
-                trackingStateReason = "odometry unavailable";
-            } else {
-                trackingStateReason = "fallback disabled or invalid";
-            }
-        }
-        odometryTrackingActive = trackingState == TrackingState.ODOMETRY;
-    }
-
-    /**
-     * Ready needs a recent visual correction, a stable source, and a settled
-     * turret. Odometry keeps aiming through longer dropouts but is not allowed
-     * to advertise shot readiness indefinitely. The feeder remains driver-owned.
-     */
-    private void updateReadyState(double nowMs, int currentTicks) {
-        boolean briefVisionDropout = trackingState == TrackingState.HOLD
-                && selector.getPendingFrames() == 0
-                && vision.getLastTargetSeenMs() >= 0
-                && nowMs - vision.getLastTargetSeenMs() <= MAX_RESULT_AGE_MS;
-        boolean targetKnown = trackingState == TrackingState.VISION
-                || trackingState == TrackingState.LANDMARK
-                || trackingState == TrackingState.ODOMETRY
-                || briefVisionDropout;
-        boolean currentVisualStable = (trackingState == TrackingState.LANDMARK
-                && landmarks.getStableFrames() >= LANDMARK_STABLE_FRAMES)
-                || (trackingState == TrackingState.VISION
-                && vision.getStableAimFrames() >= AIM_STABLE_FRAMES);
-        if (currentVisualStable) lastStableVisualMs = nowMs;
-        boolean stableVisualRecent = lastStableVisualMs >= 0
-                && nowMs - lastStableVisualMs <= Math.max(0, VISUAL_READY_MAX_AGE_MS);
-        boolean sourceStable = currentVisualStable
-                || ((trackingState == TrackingState.ODOMETRY || briefVisionDropout)
-                && stableVisualRecent);
-        boolean settled = !autoAimEnabled
-                || (Math.abs(motor.getControlTargetTicks() - currentTicks) <= READY_POSITION_TOL_TICKS
-                && Math.abs(motor.getFilteredVelocityTps()) <= READY_MAX_VELOCITY_TPS);
-        double lastVisualCorrectionMs = Math.max(vision.getLastTargetSeenMs(), landmarks.getLastAssistMs());
-        boolean visualCorrectionRecent = lastVisualCorrectionMs >= 0
-                && nowMs - lastVisualCorrectionMs <= Math.max(0, VISUAL_READY_MAX_AGE_MS);
-        boolean wasReady = aimReady;
-        // Reaching a cable-safe soft stop is not the same as reaching the hive.
-        // The transfer remains driver-owned, but the LED/telemetry must not claim
-        // that an unreachable target is ready to shoot.
-        aimReady = targetKnown && sourceStable && settled && visualCorrectionRecent
-                && !motor.isTargetClamped();
-        if (aimReady && !wasReady && autoAimEnabled) {
-            if (autoAimOnMs >= 0 && Double.isNaN(readyAfterEnableMs)) {
-                readyAfterEnableMs = nowMs - autoAimOnMs;
-            }
-            if (motion.isStopped() && motion.getStoppedSinceMs() >= 0 && Double.isNaN(readyAfterStopMs)) {
-                readyAfterStopMs = nowMs - motion.getStoppedSinceMs();
-            }
-            if (!readyReported) {
-                readyReported = true;
-                event(String.format(java.util.Locale.US,
-                        "AIM_READY sinceEnable=%.0fms afterStop=%.0fms ticks=%d err=%+.2fdeg dist=%.1f",
-                        autoAimOnMs >= 0 ? nowMs - autoAimOnMs : Double.NaN, readyAfterStopMs, currentTicks,
-                        vision.getLastVisionErrorDeg(), distance.getFilteredIn()));
-            }
-        } else if (!aimReady && wasReady) {
-            event(String.format(java.util.Locale.US,
-                    "AIM_LOST visible=%s visErr=%+.2f posErr=%+.1f vel=%+.0f",
-                    vision.isTargetVisible(), vision.getLastVisionErrorDeg(), motor.getControlTargetTicks() - currentTicks,
-                    motor.getFilteredVelocityTps()));
-        }
-    }
-
-    private void emitTransitionEvents(double nowMs, int currentTicks) {
-        if (vision.isTargetVisible() != lastTargetVisibleForEvents) {
-            lastTargetVisibleForEvents = vision.isTargetVisible();
-            event("TARGET_" + (vision.isTargetVisible() ? "ACQUIRED tags=" + vision.getVisibleTagIds() : "LOST"));
-        }
-        if (trackingState != lastTrackingStateForEvents) {
-            event("TRACKING_STATE " + lastTrackingStateForEvents + " -> "
-                    + trackingState + " (" + trackingStateReason + ")");
-            lastTrackingStateForEvents = trackingState;
-        }
-        if (motor.isTargetClamped() != lastClampedForEvents) {
-            lastClampedForEvents = motor.isTargetClamped();
-            double eventBearingDeg = Double.isFinite(fusion.getBearingDeg())
-                    ? fusion.getBearingDeg() : vision.getLastRobotBearingDeg();
-            double firstLimitDeg = MIN_TURRET_TICKS
-                    / (AIM_DIRECTION_SIGN * TICKS_PER_DEGREE);
-            double secondLimitDeg = MAX_TURRET_TICKS
-                    / (AIM_DIRECTION_SIGN * TICKS_PER_DEGREE);
-            event(motor.isTargetClamped() ? String.format(java.util.Locale.US,
-                    "TARGET_OUT_OF_RANGE bearing=%.1f deg reachable=[%.1f, %.1f] deg; turn robot toward hive",
-                    eventBearingDeg,
-                    Math.min(firstLimitDeg, secondLimitDeg),
-                    Math.max(firstLimitDeg, secondLimitDeg))
-                    : "TARGET_IN_RANGE");
-        }
-        if (motor.isTargetWrapped() != lastWrappedForEvents) {
-            lastWrappedForEvents = motor.isTargetWrapped();
-            if (motor.isTargetWrapped()) {
-                event(String.format(java.util.Locale.US,
-                        "TARGET_WRAPPED requested=%+.1f ticks resolved=%+.1f ticks",
-                        motor.getRequestedTargetTicks(), motor.getControlTargetTicks()));
-            }
-        }
-        boolean atLimit = currentTicks <= MIN_TURRET_TICKS || currentTicks >= MAX_TURRET_TICKS;
-        if (atLimit != lastAtLimitForEvents) {
-            lastAtLimitForEvents = atLimit;
-            event("SOFT_LIMIT " + (atLimit ? "HIT ticks=" + currentTicks : "CLEARED"));
-        }
-        if (hardLimitFault != lastHardLimitFaultForEvents) {
-            lastHardLimitFaultForEvents = hardLimitFault;
-            event(hardLimitFault
-                    ? "HARD_LIMIT_FAULT ticks=" + currentTicks + " AUTO_BLOCKED_MANUAL_INWARD_ONLY"
-                    : "HARD_LIMIT_FAULT_CLEARED");
-        }
+    /** Turret current every 100 ms and battery every 500 ms (slow hub reads). */
+    private void sampleCurrentAndBattery(double nowMs) {
         if (nowMs - lastSlowSampleMs >= 100) {
             lastSlowSampleMs = nowMs;
             try {
@@ -796,10 +634,10 @@ public class turretSubsystem {
         r.put("vis_target_age_ms", Math.min(getTargetAgeMs(), 99999));
         r.put("vis_correction_age_ms", Math.min(getVisualCorrectionAgeMs(), 99999));
 
-        r.put("aim_ready", aimReady);
-        r.put("aim_source", trackingState.ordinal());
-        r.put("aim_ready_after_stop_ms", readyAfterStopMs);
-        r.put("aim_ready_after_enable_ms", readyAfterEnableMs);
+        r.put("aim_ready", readiness.isReady());
+        r.put("aim_source", tracking.getState().ordinal());
+        r.put("aim_ready_after_stop_ms", readiness.getReadyAfterStopMs());
+        r.put("aim_ready_after_enable_ms", readiness.getReadyAfterEnableMs());
 
         r.put("odo_valid", odometry.isRateValid());
         r.put("odo_age_ms", clock.milliseconds() - odometry.getLastReadMs());
@@ -848,7 +686,7 @@ public class turretSubsystem {
         r.put("bearing_deg", Double.isFinite(fusion.getBearingDeg())
                 ? fusion.getBearingDeg() : vision.getLastRobotBearingDeg());
         r.put("vision_bearing_deg", vision.getLastRobotBearingDeg());
-        r.put("odo_tracking", odometryTrackingActive);
+        r.put("odo_tracking", tracking.isOdometryTrackingActive());
     }
 
     private static double wrapDeg(double d) {
@@ -869,10 +707,9 @@ public class turretSubsystem {
         if (!preserveFieldTarget) {
             fusion.invalidate();
         }
-        odometryTrackingActive = false;
+        tracking.clearOdometryTracking();
         aimCalculator.reset();
-        aimReady = false;
-        lastStableVisualMs = -1;
+        readiness.reset();
     }
 
     public boolean hasTarget() { return vision.isTargetVisible(); }
@@ -880,7 +717,7 @@ public class turretSubsystem {
     public boolean hasDistance() { return distance.isInitialized(); }
     public boolean hasFieldTargetMemory() { return fusion.isValid(); }
     public boolean hasHardLimitFault() { return hardLimitFault; }
-    public boolean isAimReady() { return aimReady; }
+    public boolean isAimReady() { return readiness.isReady(); }
     public int getSelectedTagId() { return selector.getSelectedTagId(); }
     public Alliance getAlliance() { return selector.getAlliance(); }
     public int getSelectedClusterFirstId() { return selector.getSelectedFirstId(); }
@@ -911,7 +748,7 @@ public class turretSubsystem {
     public String getVisibleTagIds() { return vision.getVisibleTagIds(); }
     public int getVisibleTagCount() { return vision.getVisibleTagCount(); }
     public boolean isLandmarkTrackingActive() {
-        return trackingState == TrackingState.LANDMARK;
+        return tracking.getState() == TrackingState.LANDMARK;
     }
     public int getLandmarkSourceClusterFirstId() { return landmarks.getSourceClusterFirstId(); }
     public int getLandmarkLinkCount() { return landmarks.getLinkCount(); }
@@ -954,9 +791,9 @@ public class turretSubsystem {
     }
     public boolean isOdometryRateValid() { return odometry.isRateValid(); }
     public boolean isOdometryPoseValid() { return odometry.isPoseValid(); }
-    public boolean isOdometryTrackingActive() { return odometryTrackingActive; }
-    public TrackingState getTrackingState() { return trackingState; }
-    public String getTrackingStateReason() { return trackingStateReason; }
+    public boolean isOdometryTrackingActive() { return tracking.isOdometryTrackingActive(); }
+    public TrackingState getTrackingState() { return tracking.getState(); }
+    public String getTrackingStateReason() { return tracking.getReason(); }
     public double getOdometryTrackedBearingDeg() { return fusion.getBearingDeg(); }
     public double getOdometryTrackedDistanceIn() { return fusion.getDistanceIn(); }
     public double getTargetAgeMs() {
@@ -980,8 +817,8 @@ public class turretSubsystem {
     public double getFilteredMotorVelocityTicksPerSecond() {
         return motor.getFilteredVelocityTps();
     }
-    public double getReadyAfterStopMs() { return readyAfterStopMs; }
-    public double getReadyAfterEnableMs() { return readyAfterEnableMs; }
+    public double getReadyAfterStopMs() { return readiness.getReadyAfterStopMs(); }
+    public double getReadyAfterEnableMs() { return readiness.getReadyAfterEnableMs(); }
     public double getUpdateMicros() { return dbgUpdateUs; }
     public double getRobotSpeedInPerSec() { return motion.getSpeedInPerSec(); }
     public boolean isRobotStopped() { return motion.isStopped(); }
