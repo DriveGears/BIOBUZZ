@@ -1,22 +1,12 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.acmerobotics.dashboard.config.Config;
-import com.qualcomm.hardware.limelightvision.LLResult;
-import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.Position;
-import org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit;
-import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import org.firstinspires.ftc.teamcode.hardware.Hardware;
-import org.firstinspires.ftc.teamcode.hardware.OdometryConfig;
 import org.firstinspires.ftc.teamcode.subsystems.turret.BankAim;
-import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterAim;
 import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterAimCalculator;
-import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterCandidate;
 import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterSelector;
 import org.firstinspires.ftc.teamcode.subsystems.turret.AimCalibration;
 import org.firstinspires.ftc.teamcode.subsystems.turret.AimReadiness;
@@ -28,7 +18,6 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.LimelightPipeline;
 import org.firstinspires.ftc.teamcode.subsystems.turret.MotionDetector;
 import org.firstinspires.ftc.teamcode.subsystems.turret.OdometryTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.SoftLimits;
-import org.firstinspires.ftc.teamcode.subsystems.turret.TagGeometry;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TrackingStateMachine;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TransitionEvents;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretIndicator;
@@ -38,12 +27,6 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.TurretParts;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretTelemetry;
 import org.firstinspires.ftc.teamcode.subsystems.turret.VisionTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretMath;
-
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Deque;
-import java.util.List;
 
 /** Owns AprilTag/odometry hive tracking and turret motor control. */
 @Config
@@ -505,16 +488,9 @@ public class turretSubsystem {
         TurretTelemetry.logTo(r, this, parts);
     }
 
+    /** Kept for TurretSubsystemConstantsTest, which calls it by reflection. */
     private static double wrapDeg(double d) {
         return TurretMath.wrapDeg(d);
-    }
-
-    /**
-     * Equal-and-opposite aim correction for mirrored bearings. Folding the bias
-     * back toward zero behind +/-90 degrees preserves full-turn equivalence.
-     */
-    private double calibratedAimBearingDeg(double rawBearingDeg) {
-        return aimCalibration.calibratedBearingDeg(rawBearingDeg);
     }
 
     private void resetMeasurementHistory(boolean preserveFieldTarget) {
