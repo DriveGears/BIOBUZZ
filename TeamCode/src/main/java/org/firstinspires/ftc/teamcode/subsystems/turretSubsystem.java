@@ -46,7 +46,7 @@ public class turretSubsystem {
      * Raise if corner shots land inside, lower if outside; 0 = off. Step 0.005.
      * (Was AIM_ANGLE_SCALE; this = scale - 1.)
      */
-    public static double LAUNCH_ANGLE_FUDGE_FACTOR = -0.100;
+    public static double LAUNCH_ANGLE_FUDGE_FACTOR = -0.200;
     /** Constant trim, deg; positive moves the aim toward increasing turret ticks. */
     public static double AIM_OFFSET_DEG = 0.0;
 
