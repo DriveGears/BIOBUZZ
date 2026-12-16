@@ -398,7 +398,7 @@ public class turretSubsystem {
         readyAfterStopMs = Double.NaN;
         readyReported = false;
         event("AUTOAIM " + (enabled ? "ON" : "OFF") + " ticks=" + lastTicks
-                + " visible=" + targetVisible + " motion.isStopped()=" + motion.isStopped());
+                + " visible=" + targetVisible + " robotStopped=" + motion.isStopped());
         targetTicksInitialized = false;
         blindSectorHoldTicks = Double.NaN;
         resetNearTargetStallSafety();
