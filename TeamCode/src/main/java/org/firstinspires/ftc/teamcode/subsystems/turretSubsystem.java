@@ -16,7 +16,7 @@ import java.util.Deque;
 import java.util.Locale;
 
 /**
- * Turret auto-aim: VisionSubsystem finds our alliance's upward CELL; this class turns
+ * Turret auto-aim: visionSubsystem finds our alliance's upward CELL; this class turns
  * that into a turret setpoint (with capture-time latency compensation) and, when the
  * tags drop out, tracks a remembered field point with Pinpoint odometry.
  *
@@ -30,7 +30,7 @@ import java.util.Locale;
 public class turretSubsystem {
 
     /** Shown in telemetry and every log config so a run can be matched to its code. */
-    public static final String TUNE_VERSION = "clean-v35-cell-face-fudge";
+    public static final String TUNE_VERSION = "clean-v34-simplified-aim";
 
     public enum Alliance { RED, BLUE }
 
@@ -39,15 +39,8 @@ public class turretSubsystem {
 
     // ========================= CALIBRATION =========================
 
-    /**
-     * Launch-angle compensation: extra degrees of aim per degree the shot comes in off the
-     * CELL's face (0 = square in front of the CELL, grows toward the corners), mirrored
-     * left/right. It depends only on where the robot stands relative to the CELL, never on
-     * which way the chassis or turret points. Negative pulls the aim back toward the face's
-     * centre line. Raise if corner shots land inside, lower if outside; 0 = off. Step 0.005.
-     * Values tuned before clean-v35 used the robot-relative bearing and need retuning.
-     */
-    public static double LAUNCH_ANGLE_FUDGE_FACTOR = -0.150;
+    /** Mirrored left/right aim scale about robot-forward; 1.0 = none. Tapers to 0 at the rear. */
+    public static double AIM_ANGLE_SCALE = 1.01;
     /** Constant trim, deg; positive moves the aim toward increasing turret ticks. */
     public static double AIM_OFFSET_DEG = 0.0;
 
@@ -94,8 +87,6 @@ public class turretSubsystem {
     /** Remember the hive as a field point and aim at it with odometry when tags drop out. */
     public static boolean ODOMETRY_FUSION_ENABLED = true;
     private static final double FIELD_TARGET_FILTER_ALPHA = 0.20;
-    /** The per-frame face angle is noisy (tag depth error); the CELL doesn't move. */
-    private static final double CELL_FACE_FILTER_ALPHA = 0.15;
     /** A field-point jump this big must repeat before it replaces the memory. */
     private static final double FUSION_REJECT_IN = 10.0;
     private static final int FUSION_RESEED_CONFIRM_FRAMES = 3;
@@ -131,7 +122,7 @@ public class turretSubsystem {
     private final ElapsedTime clock = new ElapsedTime();
     private final Deque<double[]> encoderHistory = new ArrayDeque<>();
     private final Deque<double[]> poseHistory = new ArrayDeque<>();
-    private final VisionSubsystem vision;
+    private final visionSubsystem vision;
     private FlightRecorder rec;
 
     private boolean autoAimEnabled;
@@ -172,15 +163,6 @@ public class turretSubsystem {
     private double fusTargetTicks = Double.NaN;
     private double fusRateDps;
 
-    // CELL face direction, for the launch-angle compensation
-    private boolean cellNormalValid;
-    /** Field heading (CCW, rad) pointing from the shooting side into the CELL's face. */
-    private double cellNormalFieldRad;
-    /** Vision-only fallback when odometry is unavailable: filtered angle off the face, deg. */
-    private double filteredFaceAngleDeg = Double.NaN;
-    private double lastFaceAngleDeg = Double.NaN;
-    private String lastFaceAngleSource = "none";
-
     // motor control
     private int lastTicks;
     private double rawMotorVelocityTps;
@@ -219,7 +201,7 @@ public class turretSubsystem {
         turretMotor = robot.turret;
         turretMotor.setPower(0);
         clock.reset();
-        vision = new VisionSubsystem(robot);
+        vision = new visionSubsystem(robot);
         writeIndicatorPosition(LED_MANUAL_POSITION);
     }
 
@@ -245,7 +227,6 @@ public class turretSubsystem {
         if (alliance == null || vision.getAlliance() == alliance) return;
         vision.setAlliance(alliance);
         fieldTargetValid = false;
-        resetCellFace();
         resetTargetMeasurements();
     }
 
@@ -284,7 +265,6 @@ public class turretSubsystem {
         blindSectorHoldTicks = Double.NaN;
         resetNearTargetStallSafety();
         fieldTargetValid = false;
-        resetCellFace();
         resetTargetMeasurements();
     }
 
@@ -380,7 +360,6 @@ public class turretSubsystem {
     private void updateVisionSetpoint(double nowMs, int ticks) {
         if (vision.didSwitchCluster()) {
             event("CELL_SWITCH_FIELD_MEMORY " + (fieldTargetValid ? "PRESERVED" : "EMPTY"));
-            resetCellFace();
             targetTicksInitialized = false;
             resetTurretMeasurements();
         }
@@ -399,7 +378,6 @@ public class turretSubsystem {
         robotTurnSinceCaptureDeg = odometryPoseValid && capturePose != null
                 ? Math.toDegrees(wrapRad(robotHeadingRad - capturePose[2])) : 0;
         lastRobotBearingDeg = bearingAtCaptureDeg;
-        updateCellFace(bearingAtCaptureDeg, capturePose);
 
         double aimBearingNowDeg = calibratedAimBearingDeg(bearingAtCaptureDeg + robotTurnSinceCaptureDeg);
         lastVisionErrorDeg = wrapDeg(aimBearingNowDeg - ticks / TICKS_PER_DEGREE);
@@ -429,64 +407,11 @@ public class turretSubsystem {
         aimReady = false;
     }
 
-    /** Launch-angle compensation (from the angle off the CELL's face) plus the constant trim. */
+    /** Equal-and-opposite left/right scale, folded back to zero behind +/-90 deg. */
     private double calibratedAimBearingDeg(double rawBearingDeg) {
-        double faceAngleDeg = cellFaceAngleDeg(rawBearingDeg);
-        double correction = Double.isFinite(faceAngleDeg) ? LAUNCH_ANGLE_FUDGE_FACTOR * faceAngleDeg : 0.0;
-        return rawBearingDeg + correction + getTotalAimOffsetDeg();
-    }
-
-    /**
-     * Angle the shot line makes with the CELL face's normal, deg: 0 square in front,
-     * positive when the CELL is to the shooter's right of its normal (same sign as a
-     * bearing would be with the robot square to the face). Uses the remembered field
-     * direction of the face when odometry is good, so it tracks the robot as it drives
-     * with or without tags; else the last filtered vision value; NaN if never measured.
-     */
-    private double cellFaceAngleDeg(double rawBearingDeg) {
-        double angle;
-        if (cellNormalValid && odometryPoseValid) {
-            // Bearing (positive right) of the face normal as seen from the robot right now.
-            double normalBearingDeg = Math.toDegrees(wrapRad(robotHeadingRad - cellNormalFieldRad));
-            angle = wrapDeg(rawBearingDeg - normalBearingDeg);
-            lastFaceAngleSource = "odometry";
-        } else if (Double.isFinite(filteredFaceAngleDeg)) {
-            angle = filteredFaceAngleDeg;
-            lastFaceAngleSource = "vision";
-        } else {
-            lastFaceAngleSource = "none";
-            lastFaceAngleDeg = Double.NaN;
-            return Double.NaN;
-        }
-        lastFaceAngleDeg = clamp(angle, -90.0, 90.0);
-        return lastFaceAngleDeg;
-    }
-
-    /** Folds a new vision frame's face measurement into the filtered face direction. */
-    private void updateCellFace(double bearingAtCaptureDeg, double[] capturePose) {
-        double faceYawDeg = vision.getFaceYawDeg();
-        if (!Double.isFinite(faceYawDeg)) return;
-        // Camera rides the turret, so tx + face yaw is the angle off the face, no encoder involved.
-        double measuredDeg = vision.getCenterTxDeg() + faceYawDeg;
-        filteredFaceAngleDeg = Double.isFinite(filteredFaceAngleDeg)
-                ? filteredFaceAngleDeg + CELL_FACE_FILTER_ALPHA * (measuredDeg - filteredFaceAngleDeg)
-                : measuredDeg;
-        if (!odometryPoseValid || capturePose == null) return;
-        double normalRad = capturePose[2] - Math.toRadians(bearingAtCaptureDeg - measuredDeg);
-        if (!cellNormalValid) {
-            cellNormalFieldRad = wrapRad(normalRad);
-            cellNormalValid = true;
-            event(String.format(Locale.US, "CELL_FACE_SEED normal=%.1fdeg angleOff=%+.1fdeg",
-                    Math.toDegrees(cellNormalFieldRad), measuredDeg));
-        } else {
-            cellNormalFieldRad = wrapRad(cellNormalFieldRad
-                    + CELL_FACE_FILTER_ALPHA * wrapRad(normalRad - cellNormalFieldRad));
-        }
-    }
-
-    private void resetCellFace() {
-        cellNormalValid = false;
-        filteredFaceAngleDeg = Double.NaN;
+        double wrapped = wrapDeg(rawBearingDeg);
+        double mirrored = Math.copySign(Math.min(Math.abs(wrapped), 180.0 - Math.abs(wrapped)), wrapped);
+        return rawBearingDeg + (AIM_ANGLE_SCALE - 1.0) * mirrored + getTotalAimOffsetDeg();
     }
 
     // ========================= ODOMETRY =========================
@@ -543,7 +468,6 @@ public class turretSubsystem {
         if (odoConsecutiveJumps >= ODO_RESYNC_AFTER_JUMPS) {
             // The pose frame moved under the saved hive; don't steer to stale coordinates.
             fieldTargetValid = false;
-            resetCellFace();
             event("ODO_RESYNC_FIELD_TARGET_CLEARED");
         }
         odoConsecutiveJumps = 0;
@@ -636,7 +560,7 @@ public class turretSubsystem {
         }
         double[] bd = bearingDistanceTo(new double[]{robotXIn, robotYIn, robotHeadingRad},
                 fieldTargetXIn, fieldTargetYIn);
-        if (!(bd[1] >= 1.0 && bd[1] <= VisionSubsystem.MAX_DISTANCE_IN)) {
+        if (!(bd[1] >= 1.0 && bd[1] <= visionSubsystem.MAX_DISTANCE_IN)) {
             fusRateDps = 0;
             return;
         }
@@ -960,7 +884,7 @@ public class turretSubsystem {
         m.put("turret.TICKS_PER_DEGREE", String.valueOf(TICKS_PER_DEGREE));
         m.put("turret.MIN_TURRET_TICKS", String.valueOf(MIN_TURRET_TICKS));
         m.put("turret.MAX_TURRET_TICKS", String.valueOf(MAX_TURRET_TICKS));
-        m.put("turret.LAUNCH_ANGLE_FUDGE_FACTOR", String.valueOf(LAUNCH_ANGLE_FUDGE_FACTOR));
+        m.put("turret.AIM_ANGLE_SCALE", String.valueOf(AIM_ANGLE_SCALE));
         m.put("turret.AIM_OFFSET_DEG", String.valueOf(AIM_OFFSET_DEG));
         m.put("turret.POSITION_KP", String.valueOf(POSITION_KP));
         m.put("turret.VELOCITY_KD", String.valueOf(VELOCITY_KD));
@@ -971,13 +895,12 @@ public class turretSubsystem {
         m.put("turret.VISUAL_READY_MAX_AGE_MS", String.valueOf(VISUAL_READY_MAX_AGE_MS));
         m.put("turret.ODOMETRY_FUSION_ENABLED", String.valueOf(ODOMETRY_FUSION_ENABLED));
         m.put("turret.FIELD_TARGET_FILTER_ALPHA", String.valueOf(FIELD_TARGET_FILTER_ALPHA));
-        m.put("turret.CELL_FACE_FILTER_ALPHA", String.valueOf(CELL_FACE_FILTER_ALPHA));
         m.put("turret.FUSION_REJECT_IN", String.valueOf(FUSION_REJECT_IN));
         m.put("turret.MAX_TARGET_RATE_DEG_PER_SEC", String.valueOf(MAX_TARGET_RATE_DEG_PER_SEC));
         m.put("turret.TURRET_PIVOT_FORWARD_IN", String.valueOf(OdometryConfig.TURRET_PIVOT_FORWARD_IN));
         m.put("turret.TURRET_PIVOT_LEFT_IN", String.valueOf(OdometryConfig.TURRET_PIVOT_LEFT_IN));
         // Every OpMode logs turretSubsystem.configSnapshot(), so vision rides along here.
-        m.putAll(VisionSubsystem.configSnapshot());
+        m.putAll(visionSubsystem.configSnapshot());
         return m;
     }
 
@@ -1023,9 +946,6 @@ public class turretSubsystem {
         r.put("vis_measured_target_ticks", visionTargetTicks);
         r.put("vis_stable_frames", stableAimFrames);
         r.put("aim_total_offset_deg", getTotalAimOffsetDeg());
-        r.put("tur_cell_face_deg", lastFaceAngleDeg);
-        r.put("tur_launch_corr_deg", getLaunchAngleCorrectionDeg());
-        r.put("tur_cell_normal_deg", cellNormalValid ? Math.toDegrees(cellNormalFieldRad) : Double.NaN);
         r.put("aim_ready", aimReady);
         r.put("aim_source", trackingState.ordinal());
 
@@ -1065,7 +985,7 @@ public class turretSubsystem {
 
     // ========================= GETTERS =========================
 
-    public VisionSubsystem getVision() { return vision; }
+    public visionSubsystem getVision() { return vision; }
     public boolean hasTarget() { return vision.hasTarget(); }
     public boolean hasDistance() { return vision.hasDistance(); }
     /** Range for the shooter RPM table; holds the last target-tag range while tags are hidden. */
@@ -1091,14 +1011,6 @@ public class turretSubsystem {
     public double getFilteredTxDeg() { return vision.getCenterTxDeg(); }
     public double getLastVisionErrorDeg() { return lastVisionErrorDeg; }
     public double getTotalAimOffsetDeg() { return AIM_OFFSET_DEG + runtimeAimTrimDeg; }
-    /** Last angle off the CELL's face used for aim, deg; NaN until the face has been seen. */
-    public double getCellFaceAngleDeg() { return lastFaceAngleDeg; }
-    /** "odometry", "vision" or "none": where getCellFaceAngleDeg came from. */
-    public String getCellFaceAngleSource() { return lastFaceAngleSource; }
-    /** Launch-angle compensation currently added to the aim, deg. */
-    public double getLaunchAngleCorrectionDeg() {
-        return Double.isFinite(lastFaceAngleDeg) ? LAUNCH_ANGLE_FUDGE_FACTOR * lastFaceAngleDeg : 0.0;
-    }
     public int getCurrentTicks() { return lastTicks; }
     public int getRawEncoderTicks() { return robot.getTurretRawEncoderTicks(); }
     public int getEncoderZeroTicks() { return robot.getTurretEncoderZeroTicks(); }

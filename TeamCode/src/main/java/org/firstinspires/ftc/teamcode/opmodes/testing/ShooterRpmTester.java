@@ -31,8 +31,6 @@ public class ShooterRpmTester extends LinearOpMode {
     @Override
     public void runOpMode() {
         Hardware.resetInstance();
-        // A turretTest run may have toggled this static; aim tuning here uses the competition path.
-        turretSubsystem.ODOMETRY_FUSION_ENABLED = true;
         Hardware robot = Hardware.getInstance(hardwareMap);
         robot.enableManualBulkReads();
         shooterSubsystem shooter = new shooterSubsystem(robot);
@@ -63,10 +61,6 @@ public class ShooterRpmTester extends LinearOpMode {
         boolean lastDpadDown = false;
         boolean lastDpadLeft = false;
         boolean lastDpadRight = false;
-        boolean lastB = false;
-        boolean lastY = false;
-        boolean lastStart = false;
-        boolean autoAim = false;
 
         while (!isStarted() && !isStopRequested()) {
             turret.refreshVisionPipeline();
@@ -75,9 +69,7 @@ public class ShooterRpmTester extends LinearOpMode {
             telemetry.addLine("LT (tap): Toggle Shooter | RT (tap): Toggle Intake");
             telemetry.addLine("A (hold): Transfer | D-pad Up/Down: Shooter +/-25 RPM");
             telemetry.addLine("D-pad L/R: Transfer +/-100 RPM | X: RED tags | Y: BLUE tags");
-            telemetry.addLine("B (tap): Turret auto-aim on/off (starts OFF) | START: zero turret");
-            telemetry.addLine("Aim tuning, hold LB: D-pad L/R select | D-pad Up/Down +/- | Y reset");
-            telemetry.addLine("Turret stays still until B. Hands clear once auto-aim is on.");
+            telemetry.addLine("Turret motor is disabled in this test; Limelight is distance-only.");
             telemetry.update();
             idle();
         }
@@ -90,10 +82,6 @@ public class ShooterRpmTester extends LinearOpMode {
 
         loopTimer.reset();
         dashboardTimer.reset();
-        AimTuner tuner = new AimTuner(turret, recorder);
-        lastB = gamepad1.b;
-        lastY = gamepad1.y;
-        lastStart = gamepad1.start;
 
         try {
             while (opModeIsActive()) {
@@ -101,25 +89,11 @@ public class ShooterRpmTester extends LinearOpMode {
                 double dtSeconds = loopTimer.seconds();
                 loopTimer.reset();
 
-                // LB is a "shift" for aim tuning: while held, the D-pad and Y tune
-                // instead of changing RPM/transfer/alliance.
-                boolean tuneShift = gamepad1.left_bumper;
-                if (!tuneShift && gamepad1.x) turret.setAlliance(turretSubsystem.Alliance.RED);
-                if (!tuneShift && gamepad1.y) turret.setAlliance(turretSubsystem.Alliance.BLUE);
-                if (tuneShift && gamepad1.y && !lastY) tuner.reset();
-                lastY = gamepad1.y;
-
-                // The turret only moves while auto-aim is toggled on with B; manual power is
-                // always zero here.
-                if (gamepad1.b && !lastB) {
-                    autoAim = !autoAim;
-                    recorder.event("TEST_AUTOAIM " + (autoAim ? "ON" : "OFF"));
-                }
-                lastB = gamepad1.b;
-                boolean zeroPressed = gamepad1.start;
-                if (zeroPressed && !lastStart) turret.zeroAtCurrentPosition();
-                lastStart = zeroPressed;
-                turret.update(dtSeconds, autoAim && !zeroPressed, 0.0);
+                // Distance sensing only. Auto-aim stays off and manual power is zero,
+                // so this tester can never command turret motion.
+                if (gamepad1.x) turret.setAlliance(turretSubsystem.Alliance.RED);
+                if (gamepad1.y) turret.setAlliance(turretSubsystem.Alliance.BLUE);
+                turret.update(dtSeconds, false, 0.0);
 
                 // 1. Intake Toggle (RT)
                 boolean currentRightTrigger = gamepad1.right_trigger > 0.5;
@@ -144,23 +118,15 @@ public class ShooterRpmTester extends LinearOpMode {
                 // 3. Shooter RPM Adjustments (D-pad Up/Down +/- 25 RPM)
                 boolean currentDpadUp = gamepad1.dpad_up;
                 if (currentDpadUp && !lastDpadUp) {
-                    if (tuneShift) {
-                        tuner.increase();
-                    } else {
-                        targetRpm += SHOOTER_RPM_STEP;
-                        shooter.setTargetRpm(targetRpm);
-                    }
+                    targetRpm += SHOOTER_RPM_STEP;
+                    shooter.setTargetRpm(targetRpm);
                 }
                 lastDpadUp = currentDpadUp;
 
                 boolean currentDpadDown = gamepad1.dpad_down;
                 if (currentDpadDown && !lastDpadDown) {
-                    if (tuneShift) {
-                        tuner.decrease();
-                    } else {
-                        targetRpm = Math.max(0, targetRpm - SHOOTER_RPM_STEP);
-                        shooter.setTargetRpm(targetRpm);
-                    }
+                    targetRpm = Math.max(0, targetRpm - SHOOTER_RPM_STEP);
+                    shooter.setTargetRpm(targetRpm);
                 }
                 lastDpadDown = currentDpadDown;
 
@@ -178,21 +144,13 @@ public class ShooterRpmTester extends LinearOpMode {
                 // 4. Transfer RPM Adjustments (D-pad Left/Right +/- 100 RPM)
                 boolean currentDpadLeft = gamepad1.dpad_left;
                 if (currentDpadLeft && !lastDpadLeft) {
-                    if (tuneShift) {
-                        tuner.previous();
-                    } else {
-                        targetTransferRpm = Math.max(0, targetTransferRpm - TRANSFER_RPM_STEP);
-                    }
+                    targetTransferRpm = Math.max(0, targetTransferRpm - TRANSFER_RPM_STEP);
                 }
                 lastDpadLeft = currentDpadLeft;
 
                 boolean currentDpadRight = gamepad1.dpad_right;
                 if (currentDpadRight && !lastDpadRight) {
-                    if (tuneShift) {
-                        tuner.next();
-                    } else {
-                        targetTransferRpm += TRANSFER_RPM_STEP;
-                    }
+                    targetTransferRpm += TRANSFER_RPM_STEP;
                 }
                 lastDpadRight = currentDpadRight;
 
@@ -221,8 +179,6 @@ public class ShooterRpmTester extends LinearOpMode {
                 recorder.put("test_transfer_actual_rpm", actualTransferRpm);
                 recorder.put("test_transfer_power", transferPower);
                 recorder.put("test_transfer_feeding", transferFeeding);
-                recorder.put("test_autoaim", autoAim);
-                tuner.logTo(recorder);
                 recorder.endRow();
 
                 // Telemetry
@@ -231,17 +187,6 @@ public class ShooterRpmTester extends LinearOpMode {
                 telemetry.addData("Shooter Actual RPM", "%.0f", shooter.getActualRpm());
                 telemetry.addData("Shooter PIF", "P=%.6f I=%.6f F=%.6f",
                         shooter.getKp(), shooter.getKi(), shooter.getKf());
-                telemetry.addData("Turret", autoAim
-                        ? "AUTO-AIM " + (turret.isAimReady() ? "READY" : "ALIGNING")
-                                + " (" + turret.getTrackingState() + ")"
-                        : "OFF (B to aim)");
-                telemetry.addData("Aim Error", "vision=%+.2f deg, turret=%+.1f ticks",
-                        turret.getLastVisionErrorDeg(), turret.getPositionErrorTicks());
-                telemetry.addData("CELL Face Angle", "%+.1f deg (%s) -> correction %+.2f deg",
-                        turret.getCellFaceAngleDeg(), turret.getCellFaceAngleSource(),
-                        turret.getLaunchAngleCorrectionDeg());
-                tuner.addTelemetry(telemetry);
-                telemetry.addLine("Tune: hold LB + D-pad L/R select, Up/Down +/-, Y reset");
                 telemetry.addData("Selected Alliance", turret.getAlliance());
                 telemetry.addData("Limelight Pipeline", turret.getVisionPipelineStatus());
                 telemetry.addData("Visible Tags", "%s", turret.getVisibleTagIds());
@@ -294,7 +239,6 @@ public class ShooterRpmTester extends LinearOpMode {
                 }
             }
         } finally {
-            tuner.restore();
             turret.stop();
             shooter.stop();
             robot.intake.setPower(0);
