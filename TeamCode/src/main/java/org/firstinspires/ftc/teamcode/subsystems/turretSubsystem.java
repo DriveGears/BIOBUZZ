@@ -177,7 +177,7 @@ public class turretSubsystem {
     public static final double READY_MAX_VELOCITY_TPS = 60.0;
 
     /** Match the image correction to its own capture-time encoder sample. */
-    private static final int TX_MEDIAN_WINDOW = 1;
+    public static final int TX_MEDIAN_WINDOW = 1;
 
     /**
      * Uses the encoder position at the moment the camera frame was captured,
