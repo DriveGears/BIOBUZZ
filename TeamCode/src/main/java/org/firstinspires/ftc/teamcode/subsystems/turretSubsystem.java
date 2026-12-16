@@ -40,7 +40,7 @@ public class turretSubsystem {
     // ========================= CALIBRATION =========================
 
     /** Mirrored left/right aim scale about robot-forward; 1.0 = none. Tapers to 0 at the rear. */
-    public static double AIM_ANGLE_SCALE = 1.01;
+    public static double AIM_ANGLE_SCALE = 0.85;
     /** Constant trim, deg; positive moves the aim toward increasing turret ticks. */
     public static double AIM_OFFSET_DEG = 0.0;
 
