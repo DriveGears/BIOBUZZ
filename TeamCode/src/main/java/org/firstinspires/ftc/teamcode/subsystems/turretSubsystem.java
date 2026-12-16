@@ -17,6 +17,7 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.BankAim;
 import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterAim;
 import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterAimCalculator;
 import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterCandidate;
+import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterSelector;
 import org.firstinspires.ftc.teamcode.subsystems.turret.AimCalibration;
 import org.firstinspires.ftc.teamcode.subsystems.turret.DistanceFilter;
 import org.firstinspires.ftc.teamcode.subsystems.turret.EncoderHistory;
@@ -273,14 +274,11 @@ public class turretSubsystem {
     private final ClusterAimCalculator aimCalculator;
     private final FieldTargetFusion fusion;
     private final LandmarkTracker landmarks;
+    private final ClusterSelector selector = new ClusterSelector(this::onCellSwitch);
     private final double[] txHistory = new double[TX_MEDIAN_WINDOW];
 
     private boolean autoAimEnabled;
     private double manualPower;
-    private int selectedTagId = -1;
-    private Alliance alliance = Alliance.BLUE;
-    private int selectedClusterFirstId = -1;
-    private double selectedClusterRollDeg = Double.NaN;
     private String visibleTagIds = "none";
     private int visibleTagCount;
     private int allVisibleTagCount;
@@ -338,9 +336,6 @@ public class turretSubsystem {
     /** Stop selected while the requested bearing crosses the turret's unreachable sector. */
     private double blindSectorHoldTicks = Double.NaN;
     /** Selected soft-stop exit while the target is inside the unreachable rear sector. */
-    private int pendingClusterFirstId = -1;
-    private int pendingClusterFrames;
-    private double pendingClusterLastFrameTimestamp = Double.NaN;
     private long framesTotal;
     private double lastFrameWallMs = -1;
     private double frameIntervalMs;
@@ -417,12 +412,8 @@ public class turretSubsystem {
     }
 
     public void setAlliance(Alliance alliance) {
-        if (alliance == null || this.alliance == alliance) return;
-        this.alliance = alliance;
-        selectedClusterFirstId = -1;
-        selectedClusterRollDeg = Double.NaN;
+        if (!selector.setAlliance(alliance)) return;
         bankAim.reset();
-        selectedTagId = -1;
         targetVisible = false;
         directVisionFusionTrusted = false;
         targetTicksInitialized = false;
@@ -431,8 +422,23 @@ public class turretSubsystem {
         blindSectorHoldTicks = Double.NaN;
         resetNearTargetStallSafety();
         fusion.clearPending();
-        clearPendingCluster();
         resetMeasurementHistory(false);
+    }
+
+    /** Called by the selector the moment a switch to the other CELL is confirmed. */
+    private void onCellSwitch(int previousClusterFirstId, int newClusterFirstId) {
+        landmarks.clear();
+        bankAim.reset();
+        targetTicksInitialized = false;
+        // Keep the previous field point until the fusion accepts a consistent
+        // replacement. Clearing it here made the turret forget the hive during
+        // the exact transition where memory matters most.
+        fusion.clearPending();
+        resetMeasurementHistory(true);
+        event(String.format(java.util.Locale.US,
+                "CELL_SWITCH old=%d new=%d memory=%s",
+                previousClusterFirstId, newClusterFirstId,
+                fusion.isValid() ? "PRESERVED" : "EMPTY"));
     }
 
     /**
@@ -540,7 +546,7 @@ public class turretSubsystem {
         } else if (targetVisible) {
             trackingState = TrackingState.VISION;
             trackingStateReason = "fresh allowed AprilTag";
-        } else if (pendingClusterFrames > 0) {
+        } else if (selector.getPendingFrames() > 0) {
             trackingState = TrackingState.HOLD;
             trackingStateReason = "confirming upward CELL switch";
         } else if (ODOMETRY_FUSION_ENABLED
@@ -580,7 +586,7 @@ public class turretSubsystem {
      */
     private void updateReadyState(double nowMs, int currentTicks) {
         boolean briefVisionDropout = trackingState == TrackingState.HOLD
-                && pendingClusterFrames == 0
+                && selector.getPendingFrames() == 0
                 && lastTargetSeenMs >= 0
                 && nowMs - lastTargetSeenMs <= MAX_RESULT_AGE_MS;
         boolean targetKnown = trackingState == TrackingState.VISION
@@ -797,12 +803,12 @@ public class turretSubsystem {
         r.put("vis_tags", visibleTagCount);
         r.put("vis_all_tags", allVisibleTagCount);
         r.put("vis_biobuzz_tag_mask", visibleTagMask);
-        r.put("vis_selected_tag_mask", selectedClusterFirstId >= 30 && selectedClusterFirstId <= 42
-                ? visibleTagMask & (15 << (selectedClusterFirstId - 30)) : 0);
+        r.put("vis_selected_tag_mask", selector.getSelectedFirstId() >= 30 && selector.getSelectedFirstId() <= 42
+                ? visibleTagMask & (15 << (selector.getSelectedFirstId() - 30)) : 0);
         r.put("vis_candidate_clusters", visibleClusterCount);
-        r.put("vis_selected_tag_id", selectedTagId);
-        r.put("vis_selected_cluster_id", selectedClusterFirstId);
-        r.put("vis_cluster_roll_deg", selectedClusterRollDeg);
+        r.put("vis_selected_tag_id", selector.getSelectedTagId());
+        r.put("vis_selected_cluster_id", selector.getSelectedFirstId());
+        r.put("vis_cluster_roll_deg", selector.getSelectedRollDeg());
         r.put("vis_new_frame", newFrameThisLoop);
         r.put("vis_frames_total", framesTotal);
         r.put("vis_frame_interval_ms", frameIntervalMs);
@@ -859,8 +865,8 @@ public class turretSubsystem {
         r.put("fus_frames", fusion.getFrames());
         r.put("fus_reseeds", fusion.getReseeds());
         r.put("fus_pending_frames", fusion.getPendingFrames());
-        r.put("cluster_pending_id", pendingClusterFirstId);
-        r.put("cluster_pending_frames", pendingClusterFrames);
+        r.put("cluster_pending_id", selector.getPendingFirstId());
+        r.put("cluster_pending_frames", selector.getPendingFrames());
         r.put("fus_x", fusion.isValid() ? fusion.getX() : Double.NaN);
         r.put("fus_y", fusion.isValid() ? fusion.getY() : Double.NaN);
         r.put("fus_meas_x", fusion.getMeasX());
@@ -912,7 +918,7 @@ public class turretSubsystem {
         double resultTimestamp = result == null ? Double.NaN : result.getTimestamp();
         List<ClusterCandidate> candidates = ClusterCandidate.fromTags(tags);
         visibleClusterCount = candidates.size();
-        List<LLResultTypes.FiducialResult> clusterTags = selectTargetClusterTags(
+        List<LLResultTypes.FiducialResult> clusterTags = selector.select(
                 candidates, resultTimestamp);
         targetVisible = !clusterTags.isEmpty();
         visibleTagCount = clusterTags.size();
@@ -952,9 +958,9 @@ public class turretSubsystem {
             directVisionFusionTrusted = false;
             aimCalculator.markGeometryInvalid();
             stableAimFrames = 0;
-            if (pendingClusterFrames == 0) {
+            if (selector.getPendingFrames() == 0) {
                 landmarks.updateFusion(nowMs, captureTimeMs, ticksAtCapture,
-                        candidates, selectedClusterFirstId);
+                        candidates, selector.getSelectedFirstId());
             } else {
                 landmarks.deactivate();
             }
@@ -963,7 +969,7 @@ public class turretSubsystem {
 
         landmarks.onTargetVisible();
         ClusterAim clusterAim = aimCalculator.calculate(
-                clusterTags, selectedClusterFirstId, true, motion.isStopped());
+                clusterTags, selector.getSelectedFirstId(), true, motion.isStopped());
         if (!Double.isFinite(clusterAim.txDeg)) {
             targetVisible = false;
             visibleTagCount = 0;
@@ -975,7 +981,7 @@ public class turretSubsystem {
         dbgRawTxDeg = clusterAim.txDeg;
         filteredTxDeg = TurretMath.addAndMedian(txHistory, txHistoryCount, clusterAim.txDeg);
         txHistoryCount = Math.min(txHistoryCount + 1, txHistory.length);
-        updateDistance(clusterAim.averageTyDeg, selectedTagId,
+        updateDistance(clusterAim.averageTyDeg, selector.getSelectedTagId(),
                 clusterAim.horizontalDistanceIn, targetAgeBeforeFrameMs);
 
         // A positive turret movement reduces a same-direction image error.
@@ -1021,7 +1027,7 @@ public class turretSubsystem {
             directVisionFusionTrusted = accepted;
             if (accepted) {
                 landmarks.learnLinks(nowMs, captureTimeMs, ticksAtCapture,
-                        targetMeasurement, candidates, selectedClusterFirstId);
+                        targetMeasurement, candidates, selector.getSelectedFirstId());
             }
         } else {
             // A feed can shake/occlude the image; keep using the last trusted
@@ -1057,7 +1063,7 @@ public class turretSubsystem {
         double measuredDistanceIn = clusterDistanceIn;
         if (!Double.isFinite(measuredDistanceIn)) {
             measuredDistanceIn = TagGeometry.estimateTagFloorForwardFromTy(
-                    targetYDegrees, tagId, selectedClusterFirstId);
+                    targetYDegrees, tagId, selector.getSelectedFirstId());
         }
         distance.update(measuredDistanceIn, motion.isStopped(), targetAgeBeforeFrameMs);
     }
@@ -1314,76 +1320,6 @@ public class turretSubsystem {
         return blindSectorHoldTicks;
     }
 
-    /** Selects only the upward CELL belonging to our alliance as a shooting target. */
-    private List<LLResultTypes.FiducialResult> selectTargetClusterTags(
-            List<ClusterCandidate> candidates, double frameTimestamp) {
-        List<LLResultTypes.FiducialResult> empty = new ArrayList<>();
-        if (candidates == null || candidates.isEmpty()) {
-            selectedClusterRollDeg = Double.NaN;
-            clearPendingCluster();
-            return empty;
-        }
-
-        int firstClusterId = alliance == Alliance.RED
-                ? RED_SCORING_CLUSTER_FIRST_ID : BLUE_AUDIENCE_CLUSTER_FIRST_ID;
-        int secondClusterId = alliance == Alliance.RED
-                ? RED_AUDIENCE_CLUSTER_FIRST_ID : BLUE_SCORING_CLUSTER_FIRST_ID;
-        ClusterCandidate first = null;
-        ClusterCandidate second = null;
-        for (ClusterCandidate candidate : candidates) {
-            if (candidate.firstId == firstClusterId) first = candidate;
-            if (candidate.firstId == secondClusterId) second = candidate;
-        }
-        ClusterCandidate selected = ClusterCandidate.chooseScorable(first, second);
-        if (selected == null) {
-            selectedClusterRollDeg = Double.NaN;
-            clearPendingCluster();
-            return empty;
-        }
-
-        if (selectedClusterFirstId != selected.firstId) {
-            int previousClusterFirstId = selectedClusterFirstId;
-            if (pendingClusterFirstId != selected.firstId) {
-                pendingClusterFirstId = selected.firstId;
-                pendingClusterFrames = 1;
-                pendingClusterLastFrameTimestamp = frameTimestamp;
-            } else if (frameTimestamp != pendingClusterLastFrameTimestamp) {
-                pendingClusterFrames++;
-                pendingClusterLastFrameTimestamp = frameTimestamp;
-            }
-            if (pendingClusterFrames < CLUSTER_SWITCH_CONFIRM_FRAMES) {
-                selectedClusterRollDeg = Double.NaN;
-                return empty;
-            }
-            selectedClusterFirstId = selected.firstId;
-            landmarks.clear();
-            bankAim.reset();
-            targetTicksInitialized = false;
-            // Keep the previous field point until updateFusionFromFrame accepts
-            // a consistent replacement. Clearing it here made the turret forget
-            // the hive during the exact transition where memory matters most.
-            fusion.clearPending();
-            resetMeasurementHistory(true);
-            event(String.format(java.util.Locale.US,
-                    "CELL_SWITCH old=%d new=%d memory=%s",
-                    previousClusterFirstId, selected.firstId,
-                    fusion.isValid() ? "PRESERVED" : "EMPTY"));
-        }
-        clearPendingCluster();
-        selectedClusterRollDeg = selected.rollDeg;
-        selectedTagId = Integer.MAX_VALUE;
-        for (LLResultTypes.FiducialResult tag : selected.tags) {
-            selectedTagId = Math.min(selectedTagId, tag.getFiducialId());
-        }
-        return selected.tags;
-    }
-
-    private void clearPendingCluster() {
-        pendingClusterFirstId = -1;
-        pendingClusterFrames = 0;
-        pendingClusterLastFrameTimestamp = Double.NaN;
-    }
-
     private void updateVisibleTagText(List<LLResultTypes.FiducialResult> tags) {
         allVisibleTagCount = tags == null ? 0 : tags.size();
         visibleTagMask = 0;
@@ -1425,10 +1361,10 @@ public class turretSubsystem {
     public boolean hasFieldTargetMemory() { return fusion.isValid(); }
     public boolean hasHardLimitFault() { return hardLimitFault; }
     public boolean isAimReady() { return aimReady; }
-    public int getSelectedTagId() { return selectedTagId; }
-    public Alliance getAlliance() { return alliance; }
-    public int getSelectedClusterFirstId() { return selectedClusterFirstId; }
-    public double getSelectedClusterRollDeg() { return selectedClusterRollDeg; }
+    public int getSelectedTagId() { return selector.getSelectedTagId(); }
+    public Alliance getAlliance() { return selector.getAlliance(); }
+    public int getSelectedClusterFirstId() { return selector.getSelectedFirstId(); }
+    public double getSelectedClusterRollDeg() { return selector.getSelectedRollDeg(); }
     public double getCameraSideOfClusterIn() { return bankAim.getCameraSideOfClusterIn(); }
     public double getShooterSideOfClusterIn() { return bankAim.getShooterSideOfClusterIn(); }
     public double getBankAimOffsetIn() { return bankAim.getOffsetIn(); }
@@ -1453,15 +1389,7 @@ public class turretSubsystem {
         fusion.clearPending();
         resetMeasurementHistory(false);
     }
-    public String getSelectedClusterName() {
-        switch (selectedClusterFirstId) {
-            case RED_SCORING_CLUSTER_FIRST_ID: return "RED SCORING";
-            case RED_AUDIENCE_CLUSTER_FIRST_ID: return "RED AUDIENCE";
-            case BLUE_AUDIENCE_CLUSTER_FIRST_ID: return "BLUE AUDIENCE";
-            case BLUE_SCORING_CLUSTER_FIRST_ID: return "BLUE SCORING";
-            default: return "NONE";
-        }
-    }
+    public String getSelectedClusterName() { return selector.getSelectedName(); }
     public String getVisibleTagIds() { return visibleTagIds; }
     public int getVisibleTagCount() { return visibleTagCount; }
     public boolean isLandmarkTrackingActive() {
