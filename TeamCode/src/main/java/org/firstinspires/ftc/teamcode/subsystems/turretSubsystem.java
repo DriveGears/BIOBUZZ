@@ -190,7 +190,7 @@ public class turretSubsystem {
      */
     public static boolean ODOMETRY_FUSION_ENABLED = true;
     /** One fixed filter for the saved field target. Live vision itself remains authoritative. */
-    private static final double FIELD_TARGET_FILTER_ALPHA = 0.20;
+    public static final double FIELD_TARGET_FILTER_ALPHA = 0.20;
     /** Large target jumps must agree for several frames before replacing hive memory. */
     public static final double FUSION_REJECT_DEG = 5.0;
     public static final double FUSION_REJECT_IN = 10.0;
@@ -215,7 +215,7 @@ public class turretSubsystem {
     public static boolean VELOCITY_PREDICTION_ENABLED = true;
     public static double VELOCITY_PREDICTION_LOOKAHEAD_MS = 80.0;
     public static double VELOCITY_PREDICTION_MAX_LEAD_DEG = 6.0;
-    private static final double FUSION_RATE_FILTER_ALPHA = 0.65;
+    public static final double FUSION_RATE_FILTER_ALPHA = 0.65;
     /* Pinpoint sample guards and pose history length: see OdometryTracker. */
 
     /** Robot counts as "stopped" below both of these (used for stop->ready timing). */
