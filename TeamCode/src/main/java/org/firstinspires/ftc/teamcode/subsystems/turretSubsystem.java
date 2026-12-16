@@ -15,7 +15,11 @@ import org.firstinspires.ftc.teamcode.hardware.Hardware;
 import org.firstinspires.ftc.teamcode.hardware.OdometryConfig;
 import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterAim;
 import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterCandidate;
+import org.firstinspires.ftc.teamcode.subsystems.turret.AimCalibration;
+import org.firstinspires.ftc.teamcode.subsystems.turret.EncoderHistory;
+import org.firstinspires.ftc.teamcode.subsystems.turret.LimelightPipeline;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TagGeometry;
+import org.firstinspires.ftc.teamcode.subsystems.turret.TurretIndicator;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretMath;
 
 import java.util.ArrayDeque;
@@ -246,7 +250,7 @@ public class turretSubsystem {
     public static final double ODOMETRY_BEARING_SIGN = -1.0;
     // ========================= NORMAL CONSTANTS =========================
 
-    private static final long MAX_RESULT_AGE_MS = 120;
+    public static final long MAX_RESULT_AGE_MS = 120;
     /**
      * Odometry may bridge a short dropped frame, but aim-ready requires a recent
      * direct target or learned-landmark correction. This does not gate the feeder.
@@ -274,35 +278,22 @@ public class turretSubsystem {
     public static final double DISTANCE_RESEED_MATCH_IN = 10.0;
     public static double MAX_TARGET_RATE_DEG_PER_SEC = 450.0;
     private static final double EXTRA_LATENCY_MS = 10.0;
-    private static final double ENCODER_HISTORY_MS = 400.0;
-    /**
-     * goBILDA RGB Indicator Light solid colors with Hardware's 600-2400 us range.
-     * Every value is deliberately inside the approximately 1100-1900 us color
-     * band rather than on an OFF boundary.
-     *
-     * Blue   = manual aim
-     * Red    = auto aim is not settled
-     * Yellow = settled using saved odometry target; no live Limelight confidence
-     * Green  = settled with a stable live Limelight target
-     */
-    public static final double LED_MANUAL_POSITION = 0.611;       // ~1700 us: blue
-    private static final double LED_ALIGNING_POSITION = 0.300;    // ~1140 us: red
-    private static final double LED_ODOMETRY_POSITION = 0.389;    // ~1300 us: yellow
-    private static final double LED_VISION_LOCK_POSITION = 0.500; // 1500 us: green
-    private static final double LED_MIN_POSITION_CHANGE = 0.004;
+    /** Indicator light position for manual aim (~1700 us: blue); other colors are in TurretIndicator. */
+    public static final double LED_MANUAL_POSITION = 0.611;
 
     private final Hardware robot;
     private final DcMotorEx turretMotor;
     private final TurretPositionController positionController = new TurretPositionController();
     private final ElapsedTime clock = new ElapsedTime();
-    private final Deque<double[]> encoderHistory = new ArrayDeque<>();
+    private final EncoderHistory encoderHistory;
+    private final LimelightPipeline pipeline;
+    private final TurretIndicator indicator;
+    private final AimCalibration aimCalibration = new AimCalibration();
     private final double[] txHistory = new double[TX_MEDIAN_WINDOW];
     private final double[] distanceHistory = new double[5];
 
     private boolean autoAimEnabled;
     private double manualPower;
-    /** Test-only trim owned by this subsystem instance; a new OpMode starts at zero. */
-    private double runtimeAimTrimDeg;
     private int selectedTagId = -1;
     private Alliance alliance = Alliance.BLUE;
     private int selectedClusterFirstId = -1;
@@ -464,10 +455,6 @@ public class turretSubsystem {
     private double lastCurrentA = Double.NaN;
     private double lastSlowSampleMs = -1000;
     private double lastBatterySampleMs = -1000;
-    private double indicatorPosition = Double.NaN;
-    private int reportedVisionPipeline = -1;
-    private boolean visionPipelineReady;
-    private boolean lastPipelineSwitchSucceeded;
 
     public turretSubsystem(Hardware robot) {
         this.robot = robot;
@@ -475,37 +462,18 @@ public class turretSubsystem {
         // Never carry a stale command into this subsystem's initialization.
         turretMotor.setPower(0);
         clock.reset();
-        lastPipelineSwitchSucceeded = robot.limelight.pipelineSwitch(APRILTAG_PIPELINE);
-        robot.limelight.setPollRateHz(100);
-        robot.limelight.start();
-        writeIndicatorPosition(LED_MANUAL_POSITION);
+        encoderHistory = new EncoderHistory(robot::getTurretPositionTicks);
+        pipeline = new LimelightPipeline(robot.limelight, this::event);
+        indicator = new TurretIndicator(robot);
+        indicator.write(LED_MANUAL_POSITION);
     }
 
     public void refreshVisionPipeline() {
-        if (visionPipelineReady) return;
-        checkVisionPipeline(robot.limelight.getLatestResult());
-    }
-
-    private void checkVisionPipeline(LLResult result) {
-        if (visionPipelineReady) return;
-        reportedVisionPipeline = result == null ? -1 : result.getPipelineIndex();
-        visionPipelineReady = result != null
-                && result.getStaleness() >= 0
-                && result.getStaleness() < MAX_RESULT_AGE_MS
-                && reportedVisionPipeline == APRILTAG_PIPELINE;
-        if (visionPipelineReady) {
-            event("LIMELIGHT_PIPELINE_CONFIRMED pipeline=" + reportedVisionPipeline
-                    + " switchAccepted=" + lastPipelineSwitchSucceeded);
-        }
+        pipeline.refresh();
     }
 
     public String getVisionPipelineStatus() {
-        if (visionPipelineReady) return "OK: pipeline " + APRILTAG_PIPELINE + " (startup confirmed)";
-        return "WAITING: expected " + APRILTAG_PIPELINE
-                + ", reported " + (reportedVisionPipeline < 0 ? "unknown"
-                        : String.valueOf(reportedVisionPipeline))
-                + "; switch " + (lastPipelineSwitchSucceeded ? "accepted; awaiting fresh frame"
-                        : "FAILED; re-INIT to retry");
+        return pipeline.getStatus();
     }
 
     public void setAutoAimEnabled(boolean enabled) {
@@ -607,7 +575,7 @@ public class turretSubsystem {
         }
         long t1 = System.nanoTime();
         updateStoppedState(nowMs);
-        saveEncoderSample(nowMs, currentTicks);
+        encoderHistory.save(nowMs, currentTicks);
         newFrameThisLoop = false;
         updateVision(nowMs, currentTicks);
         updateFusionPrediction();
@@ -620,7 +588,7 @@ public class turretSubsystem {
             applyManualControl(currentTicks);
         }
         updateReadyState(nowMs, currentTicks);
-        updateIndicator();
+        indicator.update(autoAimEnabled, aimReady, trackingState);
         emitTransitionEvents(nowMs, currentTicks);
         long t3 = System.nanoTime();
 
@@ -923,11 +891,11 @@ public class turretSubsystem {
         r.put("tur_current_a", lastCurrentA);
         r.put("batt_v", lastBatteryV);
         r.put("tur_led_enabled", robot.isShooterIndicatorEnabled());
-        r.put("tur_led_position", indicatorPosition);
+        r.put("tur_led_position", indicator.getPosition());
 
-        r.put("vis_pipeline", reportedVisionPipeline);
-        r.put("vis_pipeline_ready", visionPipelineReady);
-        r.put("vis_pipeline_switch_ok", lastPipelineSwitchSucceeded);
+        r.put("vis_pipeline", pipeline.getReportedPipeline());
+        r.put("vis_pipeline_ready", pipeline.isReady());
+        r.put("vis_pipeline_switch_ok", pipeline.wasSwitchAccepted());
         r.put("vis_visible", targetVisible);
         r.put("vis_fusion_trusted", directVisionFusionTrusted);
         r.put("vis_tags", visibleTagCount);
@@ -958,7 +926,7 @@ public class turretSubsystem {
         r.put("aim_raw_bearing_deg", dbgRawBearingDeg);
         r.put("aim_calibrated_bearing_deg", dbgCalibratedBearingDeg);
         r.put("aim_base_offset_deg", AIM_OFFSET_DEG);
-        r.put("aim_runtime_trim_deg", runtimeAimTrimDeg);
+        r.put("aim_runtime_trim_deg", aimCalibration.getRuntimeTrimDeg());
         r.put("aim_total_offset_deg", getTotalAimOffsetDeg());
         r.put("aim_angle_scale", AIM_ANGLE_SCALE);
         r.put("aim_camera_side_in", cameraSideOfClusterIn);
@@ -1037,7 +1005,7 @@ public class turretSubsystem {
         double targetAgeBeforeFrameMs = lastTargetSeenMs < 0
                 ? Double.POSITIVE_INFINITY : nowMs - lastTargetSeenMs;
         LLResult result = robot.limelight.getLatestResult();
-        checkVisionPipeline(result);
+        pipeline.check(result);
         boolean fresh = result != null && result.isValid()
                 && result.getStaleness() >= 0
                 && result.getStaleness() < MAX_RESULT_AGE_MS
@@ -1085,7 +1053,7 @@ public class turretSubsystem {
         lastLatencyMs = result.getStaleness() + result.getCaptureLatency()
                 + result.getTargetingLatency() + EXTRA_LATENCY_MS;
         double captureTimeMs = nowMs - lastLatencyMs;
-        double ticksAtCapture = encoderTicksAt(captureTimeMs);
+        double ticksAtCapture = encoderHistory.ticksAt(captureTimeMs);
         dbgTicksAtCapture = ticksAtCapture;
 
         if (!targetVisible) {
@@ -1401,8 +1369,7 @@ public class turretSubsystem {
      * back toward zero behind +/-90 degrees preserves full-turn equivalence.
      */
     private double calibratedAimBearingDeg(double rawBearingDeg) {
-        return TurretMath.calibratedAimBearingDeg(
-                rawBearingDeg, AIM_ANGLE_SCALE, getTotalAimOffsetDeg());
+        return aimCalibration.calibratedBearingDeg(rawBearingDeg);
     }
 
     /** Field-space measurement made from the latency-aligned robot pose. */
@@ -1757,39 +1724,6 @@ public class turretSubsystem {
             turretMotor.setPower(power);
             lastWrittenPower = power;
         }
-    }
-
-    private void updateIndicator() {
-        double position;
-        if (!autoAimEnabled) {
-            position = LED_MANUAL_POSITION;
-        } else if (aimReady && trackingState == TrackingState.VISION) {
-            // Green is reserved for a stable, currently visible Limelight target.
-            position = LED_VISION_LOCK_POSITION;
-        } else if (aimReady && (trackingState == TrackingState.LANDMARK
-                || trackingState == TrackingState.ODOMETRY)) {
-            // Settled from saved target state without direct target-tag confidence.
-            position = LED_ODOMETRY_POSITION;
-        } else {
-            position = LED_ALIGNING_POSITION;
-        }
-        writeIndicatorPosition(position);
-    }
-
-    private void writeIndicatorPosition(double position) {
-        indicatorPosition = position;
-        if (!robot.isShooterIndicatorEnabled()) {
-            if (robot.shooterLed.isPwmEnabled()) robot.shooterLed.setPwmDisable();
-            return;
-        }
-        boolean pwmEnabled = robot.shooterLed.isPwmEnabled();
-        if (pwmEnabled
-                && Double.isFinite(indicatorPosition)
-                && Math.abs(position - robot.shooterLed.getPosition()) < LED_MIN_POSITION_CHANGE) {
-            return;
-        }
-        if (!pwmEnabled) robot.shooterLed.setPwmEnable();
-        robot.shooterLed.setPosition(position);
     }
 
     private double limitAtSoftStops(double power, int currentTicks) {
@@ -2267,28 +2201,6 @@ public class turretSubsystem {
         visibleTagIds = ids.length() == 0 ? "none BIOBUZZ" : ids.toString();
     }
 
-    private void saveEncoderSample(double nowMs, int ticks) {
-        encoderHistory.addLast(new double[]{nowMs, ticks});
-        while (!encoderHistory.isEmpty()
-                && nowMs - encoderHistory.peekFirst()[0] > ENCODER_HISTORY_MS) {
-            encoderHistory.removeFirst();
-        }
-    }
-
-    private double encoderTicksAt(double timeMs) {
-        double[] previous = null;
-        for (double[] sample : encoderHistory) {
-            if (sample[0] >= timeMs) {
-                if (previous == null) return sample[1];
-                double spanMs = Math.max(sample[0] - previous[0], 0.001);
-                double fraction = (timeMs - previous[0]) / spanMs;
-                return previous[1] + fraction * (sample[1] - previous[1]);
-            }
-            previous = sample;
-        }
-        return previous == null ? robot.getTurretPositionTicks() : previous[1];
-    }
-
     private void resetMeasurementHistory(boolean preserveFieldTarget) {
         lastFrameTimestamp = -1;
         visionTargetTicks = Double.NaN;
@@ -2334,19 +2246,14 @@ public class turretSubsystem {
         return Math.max(0, Math.max(0, BANK_AIM_SWITCH_HOLD_MS)
                 - (clock.milliseconds() - lastBankAimSideSwitchMs));
     }
-    public double getIndicatorPosition() { return indicatorPosition; }
-    public double getIndicatorPulseUs() {
-        return Hardware.SHOOTER_LED_PWM_MIN_US
-                + indicatorPosition * (Hardware.SHOOTER_LED_PWM_MAX_US
-                - Hardware.SHOOTER_LED_PWM_MIN_US);
-    }
+    public double getIndicatorPosition() { return indicator.getPosition(); }
+    public double getIndicatorPulseUs() { return indicator.getPulseUs(); }
     /** Applies a temporary test trim without changing the competition constant. */
     public void setRuntimeAimTrimDeg(double trimDeg) {
-        runtimeAimTrimDeg = Double.isFinite(trimDeg)
-                ? TurretMath.clamp(trimDeg, -15.0, 15.0) : 0.0;
+        aimCalibration.setRuntimeTrimDeg(trimDeg);
     }
-    public double getRuntimeAimTrimDeg() { return runtimeAimTrimDeg; }
-    public double getTotalAimOffsetDeg() { return AIM_OFFSET_DEG + runtimeAimTrimDeg; }
+    public double getRuntimeAimTrimDeg() { return aimCalibration.getRuntimeTrimDeg(); }
+    public double getTotalAimOffsetDeg() { return aimCalibration.getTotalOffsetDeg(); }
     /** Re-seeds vision/fusion after a camera, tag, bank, or pivot geometry change. */
     public void refreshAimCalibration() {
         targetTicksInitialized = false;
@@ -2455,8 +2362,8 @@ public class turretSubsystem {
         lastWrittenPower = 0;
         blindSectorHoldTicks = Double.NaN;
         resetNearTargetStallSafety();
-        writeIndicatorPosition(LED_MANUAL_POSITION);
-        robot.limelight.stop();
+        indicator.write(LED_MANUAL_POSITION);
+        pipeline.stop();
     }
 
 }
