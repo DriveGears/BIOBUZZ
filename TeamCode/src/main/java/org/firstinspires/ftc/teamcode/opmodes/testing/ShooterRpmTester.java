@@ -237,6 +237,9 @@ public class ShooterRpmTester extends LinearOpMode {
                         : "OFF (B to aim)");
                 telemetry.addData("Aim Error", "vision=%+.2f deg, turret=%+.1f ticks",
                         turret.getLastVisionErrorDeg(), turret.getPositionErrorTicks());
+                telemetry.addData("CELL Face Angle", "%+.1f deg (%s) -> correction %+.2f deg",
+                        turret.getCellFaceAngleDeg(), turret.getCellFaceAngleSource(),
+                        turret.getLaunchAngleCorrectionDeg());
                 tuner.addTelemetry(telemetry);
                 telemetry.addLine("Tune: hold LB + D-pad L/R select, Up/Down +/-, Y reset");
                 telemetry.addData("Selected Alliance", turret.getAlliance());

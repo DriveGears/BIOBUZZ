@@ -5,6 +5,7 @@ import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import org.firstinspires.ftc.teamcode.hardware.Hardware;
 
 import java.util.ArrayList;
@@ -53,6 +54,8 @@ public class visionSubsystem {
     /** A single wrong frame must not switch which CELL we shoot at. */
     private static final int CLUSTER_SWITCH_CONFIRM_FRAMES = 3;
     private static final double EXTRA_LATENCY_MS = 10.0;
+    /** A face turned further than this from the camera is a bad pose solve, not a real view. */
+    private static final double MAX_FACE_YAW_DEG = 75.0;
 
     private final Hardware robot;
     private final boolean pipelineSwitchAccepted;
@@ -83,6 +86,7 @@ public class visionSubsystem {
     private double rawDistanceIn = Double.NaN;
     private double filteredDistanceIn;
     private boolean distanceInitialized;
+    private double faceYawDeg = Double.NaN;
 
     public visionSubsystem(Hardware robot) {
         this.robot = robot;
@@ -270,6 +274,7 @@ public class visionSubsystem {
      */
     private boolean solveClusterAim(List<LLResultTypes.FiducialResult> tags, double nowMs,
                                     boolean robotMoving) {
+        faceYawDeg = Double.NaN;
         double sumTy = 0;
         for (LLResultTypes.FiducialResult tag : tags) sumTy += tag.getTargetYDegrees();
         double averageTyDeg = sumTy / tags.size();
@@ -320,6 +325,7 @@ public class visionSubsystem {
         double openingForwardIn = (rawDepthIn - tagToOpeningDepthIn) * Math.cos(pitchRad)
                 - openingVerticalIn * Math.sin(pitchRad);
         rawDistanceIn = Math.hypot(openingForwardIn, rawLateralIn);
+        faceYawDeg = measureFaceYawDeg(tags, pitchRad, selectedClusterFirstId);
 
         if (rawDistanceIn > 0 && rawDistanceIn < MAX_DISTANCE_IN) {
             if (!distanceInitialized || reacquired) {
@@ -330,6 +336,48 @@ public class visionSubsystem {
             }
         }
         return Double.isFinite(centerTxDeg);
+    }
+
+    /**
+     * How far the CELL face is turned from square to the camera, deg, from the tags' 3D
+     * positions along the face (Limelight camera space: x right, y down, z out). Fits the
+     * level-plane tag positions against their known offsets along the face, so it needs
+     * two or more tags. Positive = the higher-ID end of the face is farther away. NaN if
+     * there aren't enough tags or the solve is implausible.
+     */
+    private static double measureFaceYawDeg(List<LLResultTypes.FiducialResult> tags,
+                                            double pitchRad, int firstId) {
+        int n = 0;
+        double sumOff = 0, sumX = 0, sumZ = 0;
+        double[] off = new double[tags.size()], x = new double[tags.size()], z = new double[tags.size()];
+        for (LLResultTypes.FiducialResult tag : tags) {
+            if (tag.getTargetPoseCameraSpace() == null
+                    || tag.getTargetPoseCameraSpace().getPosition() == null) continue;
+            Position p = tag.getTargetPoseCameraSpace().getPosition();
+            // Undo the camera's upward pitch so z is level forward distance.
+            double level = p.z * Math.cos(pitchRad) + p.y * Math.sin(pitchRad);
+            if (!Double.isFinite(p.x) || !Double.isFinite(level) || level <= 0) continue;
+            off[n] = CLUSTER_TAG_X_OFFSETS_IN[tag.getFiducialId() - firstId];
+            x[n] = p.x;
+            z[n] = level;
+            sumOff += off[n];
+            sumX += x[n];
+            sumZ += z[n];
+            n++;
+        }
+        if (n < 2) return Double.NaN;
+        double meanOff = sumOff / n, meanX = sumX / n, meanZ = sumZ / n;
+        double sOO = 0, sOX = 0, sOZ = 0;
+        for (int i = 0; i < n; i++) {
+            double d = off[i] - meanOff;
+            sOO += d * d;
+            sOX += d * (x[i] - meanX);
+            sOZ += d * (z[i] - meanZ);
+        }
+        // Higher IDs sit to the right when viewed from the front, so sOX must be positive.
+        if (sOO <= 0 || sOX <= 0) return Double.NaN;
+        double yawDeg = Math.toDegrees(Math.atan2(sOZ, sOX));
+        return Math.abs(yawDeg) <= MAX_FACE_YAW_DEG ? yawDeg : Double.NaN;
     }
 
     private void updateVisibleTagText(List<LLResultTypes.FiducialResult> tags) {
@@ -357,6 +405,7 @@ public class visionSubsystem {
         aimDepthIn = Double.NaN;
         rawDistanceIn = Double.NaN;
         distanceInitialized = false;
+        faceYawDeg = Double.NaN;
     }
 
     // ========================= LOGGING =========================
@@ -392,6 +441,7 @@ public class visionSubsystem {
         r.put("vis_aim_depth_in", aimDepthIn);
         r.put("vis_dist_raw_in", rawDistanceIn);
         r.put("vis_dist_in", distanceInitialized ? filteredDistanceIn : Double.NaN);
+        r.put("vis_face_yaw_deg", faceYawDeg);
     }
 
     // ========================= GETTERS =========================
@@ -409,6 +459,11 @@ public class visionSubsystem {
     }
     /** Camera-relative angle to the CELL opening, deg, positive right. */
     public double getCenterTxDeg() { return centerTxDeg; }
+    /**
+     * This frame's CELL face yaw from the camera, deg (see measureFaceYawDeg); NaN when
+     * fewer than two tags gave a pose. Center tx + this = angle off the CELL's face.
+     */
+    public double getFaceYawDeg() { return faceYawDeg; }
     /** How long ago the current frame was captured, ms. */
     public double getLatencyMs() { return lastLatencyMs; }
     public boolean hasDistance() { return distanceInitialized; }
