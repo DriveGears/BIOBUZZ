@@ -14,6 +14,8 @@ import java.util.List;
 /** BIOBUZZ AprilTag IDs, cluster layout and camera-angle range math. No state. */
 public final class TagGeometry {
 
+    /** Number of four-tag CELL clusters (first IDs 30, 34, 38, 42). */
+    public static final int CLUSTER_SLOT_COUNT = 4;
     private static final double MIN_DISTANCE_ANGLE_DEG = 2.0;
 
     private TagGeometry() { }

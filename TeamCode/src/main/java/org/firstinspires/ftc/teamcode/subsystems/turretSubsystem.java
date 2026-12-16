@@ -13,6 +13,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import org.firstinspires.ftc.teamcode.hardware.Hardware;
 import org.firstinspires.ftc.teamcode.hardware.OdometryConfig;
+import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterAim;
+import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterCandidate;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TagGeometry;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretMath;
 
@@ -420,12 +422,11 @@ public class turretSubsystem {
     private int pendingClusterFirstId = -1;
     private int pendingClusterFrames;
     private double pendingClusterLastFrameTimestamp = Double.NaN;
-    private static final int CLUSTER_SLOT_COUNT = 4;
-    private final boolean[] landmarkLinkValid = new boolean[CLUSTER_SLOT_COUNT];
-    private final double[] landmarkToTargetXIn = new double[CLUSTER_SLOT_COUNT];
-    private final double[] landmarkToTargetYIn = new double[CLUSTER_SLOT_COUNT];
-    private final double[] landmarkReferenceRollDeg = new double[CLUSTER_SLOT_COUNT];
-    private final double[] landmarkLinkLearnedMs = new double[CLUSTER_SLOT_COUNT];
+    private final boolean[] landmarkLinkValid = new boolean[TagGeometry.CLUSTER_SLOT_COUNT];
+    private final double[] landmarkToTargetXIn = new double[TagGeometry.CLUSTER_SLOT_COUNT];
+    private final double[] landmarkToTargetYIn = new double[TagGeometry.CLUSTER_SLOT_COUNT];
+    private final double[] landmarkReferenceRollDeg = new double[TagGeometry.CLUSTER_SLOT_COUNT];
+    private final double[] landmarkLinkLearnedMs = new double[TagGeometry.CLUSTER_SLOT_COUNT];
     private int landmarkLinksTargetClusterFirstId = -1;
     private boolean landmarkVisionActive;
     private int landmarkSourceClusterFirstId = -1;
@@ -1045,7 +1046,7 @@ public class turretSubsystem {
         List<LLResultTypes.FiducialResult> tags = fresh ? result.getFiducialResults() : null;
         updateVisibleTagText(tags);
         double resultTimestamp = result == null ? Double.NaN : result.getTimestamp();
-        List<ClusterCandidate> candidates = createClusterCandidates(tags);
+        List<ClusterCandidate> candidates = ClusterCandidate.fromTags(tags);
         visibleClusterCount = candidates.size();
         List<LLResultTypes.FiducialResult> clusterTags = selectTargetClusterTags(
                 candidates, resultTimestamp);
@@ -1855,27 +1856,6 @@ public class turretSubsystem {
         return blindSectorHoldTicks;
     }
 
-    /** Builds one observation candidate for every BIOBUZZ CELL cluster in view. */
-    private List<ClusterCandidate> createClusterCandidates(
-            List<LLResultTypes.FiducialResult> tags) {
-        List<ClusterCandidate> candidates = new ArrayList<>();
-        if (tags == null || tags.isEmpty()) return candidates;
-
-        @SuppressWarnings("unchecked")
-        List<LLResultTypes.FiducialResult>[] buckets = new List[CLUSTER_SLOT_COUNT];
-        for (int i = 0; i < buckets.length; i++) buckets[i] = new ArrayList<>();
-        for (LLResultTypes.FiducialResult tag : tags) {
-            int slot = TagGeometry.clusterSlotForFirstId(TagGeometry.clusterFirstIdForTag(tag.getFiducialId()));
-            if (slot >= 0) buckets[slot].add(tag);
-        }
-        for (int slot = 0; slot < buckets.length; slot++) {
-            ClusterCandidate candidate = createClusterCandidate(
-                    30 + 4 * slot, buckets[slot]);
-            if (candidate != null) candidates.add(candidate);
-        }
-        return candidates;
-    }
-
     /** Selects only the upward CELL belonging to our alliance as a shooting target. */
     private List<LLResultTypes.FiducialResult> selectTargetClusterTags(
             List<ClusterCandidate> candidates, double frameTimestamp) {
@@ -1896,7 +1876,7 @@ public class turretSubsystem {
             if (candidate.firstId == firstClusterId) first = candidate;
             if (candidate.firstId == secondClusterId) second = candidate;
         }
-        ClusterCandidate selected = chooseScorableCluster(first, second);
+        ClusterCandidate selected = ClusterCandidate.chooseScorable(first, second);
         if (selected == null) {
             selectedClusterRollDeg = Double.NaN;
             clearPendingCluster();
@@ -1944,66 +1924,6 @@ public class turretSubsystem {
         pendingClusterFirstId = -1;
         pendingClusterFrames = 0;
         pendingClusterLastFrameTimestamp = Double.NaN;
-    }
-
-    private ClusterCandidate createClusterCandidate(
-            int firstId, List<LLResultTypes.FiducialResult> tags) {
-        if (tags.isEmpty()) return null;
-
-        double sinRoll = 0;
-        double cosRoll = 0;
-        double totalArea = 0;
-        int rollSamples = 0;
-        for (LLResultTypes.FiducialResult tag : tags) {
-            if (tag.getTargetPoseCameraSpace() == null
-                    || tag.getTargetPoseCameraSpace().getOrientation() == null) continue;
-            // This 3D pose roll already has the direction needed to distinguish
-            // the upward and downward BIOBUZZ CELL on our mounted camera. Unlike
-            // 2D tx/ty, applying the camera's 180-degree stream roll here swaps
-            // which CELL is considered scorable.
-            double rollDeg = tag.getTargetPoseCameraSpace().getOrientation()
-                    .getRoll(AngleUnit.DEGREES);
-            if (!Double.isFinite(rollDeg)) continue;
-            double rollRad = Math.toRadians(rollDeg);
-            sinRoll += Math.sin(rollRad);
-            cosRoll += Math.cos(rollRad);
-            totalArea += Math.max(0, tag.getTargetArea());
-            rollSamples++;
-        }
-        if (rollSamples == 0) return null;
-
-        double averageRollDeg = Math.toDegrees(Math.atan2(sinRoll, cosRoll));
-        return new ClusterCandidate(firstId, tags, averageRollDeg, totalArea);
-    }
-
-    private ClusterCandidate chooseScorableCluster(
-            ClusterCandidate first, ClusterCandidate second) {
-        boolean firstScorable = first != null && Math.abs(first.rollDeg) < 90.0;
-        boolean secondScorable = second != null && Math.abs(second.rollDeg) < 90.0;
-        if (firstScorable && !secondScorable) return first;
-        if (secondScorable && !firstScorable) return second;
-        if (!firstScorable) return null;
-
-        // Both should not normally be upright. Prefer the stronger observation.
-        if (first.tags.size() != second.tags.size()) {
-            return first.tags.size() > second.tags.size() ? first : second;
-        }
-        return first.totalArea >= second.totalArea ? first : second;
-    }
-
-    private static class ClusterCandidate {
-        final int firstId;
-        final List<LLResultTypes.FiducialResult> tags;
-        final double rollDeg;
-        final double totalArea;
-
-        ClusterCandidate(int firstId, List<LLResultTypes.FiducialResult> tags,
-                         double rollDeg, double totalArea) {
-            this.firstId = firstId;
-            this.tags = tags;
-            this.rollDeg = rollDeg;
-            this.totalArea = totalArea;
-        }
     }
 
     private void clearLandmarkLinks() {
@@ -2328,19 +2248,6 @@ public class turretSubsystem {
         bankAimTargetSideSign = 0;
         lastBankAimSideSwitchMs = Double.NEGATIVE_INFINITY;
         bankAimCorrectionDeg = 0;
-    }
-
-    private static class ClusterAim {
-        final double txDeg;
-        final double averageTyDeg;
-        final double horizontalDistanceIn;
-
-        ClusterAim(
-                double txDeg, double averageTyDeg, double horizontalDistanceIn) {
-            this.txDeg = txDeg;
-            this.averageTyDeg = averageTyDeg;
-            this.horizontalDistanceIn = horizontalDistanceIn;
-        }
     }
 
     private void updateVisibleTagText(List<LLResultTypes.FiducialResult> tags) {
