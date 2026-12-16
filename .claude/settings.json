@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(python3 tools/deploy/auto_deploy.py:*)",
+      "Bash(python3 -I tools/analyze_turret_log.py:*)",
+      "Bash(python3 -I tools/analyze_odometry_log.py:*)",
+      "Bash(./gradlew assembleDebug:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git fetch:*)",
+      "Bash(git pull --rebase:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git push)",
+      "Bash(git revert:*)",
+      "Bash(git rebase --continue)",
+      "Bash(git rebase --abort)",
+      "Bash(git stash push:*)",
+      "Bash(git stash list)"
+    ],
+    "ask": [
+      "Edit(**/teamcode/hardware/**)",
+      "Write(**/teamcode/hardware/**)",
+      "Edit(**/teamcode/PedroPathing/**)",
+      "Write(**/teamcode/PedroPathing/**)",
+      "Edit(**/subsystems/FlightRecorder.java)",
+      "Edit(**/competitionTeleOp/biobuzzTeleop.java)",
+      "Edit(**/competitionAutoOp/**)",
+      "Write(**/competitionAutoOp/**)",
+      "Edit(**/*.gradle)",
+      "Edit(FtcRobotController/**)",
+      "Edit(CLAUDE.md)",
+      "Edit(docs/claude/**)",
+      "Write(docs/claude/**)",
+      "Edit(.claude/**)",
+      "Write(.claude/**)",
+      "Edit(tools/deploy/**)",
+      "Write(tools/deploy/**)",
+      "Bash(git stash pop:*)",
+      "Bash(git stash drop:*)",
+      "Bash(git switch:*)",
+      "Bash(git checkout:*)",
+      "Bash(git merge:*)",
+      "Bash(git restore:*)",
+      "Bash(git reset:*)",
+      "Bash(python3 tools/deploy/auto_deploy.py deploy --offline:*)"
+    ],
+    "deny": [
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git push --force-with-lease:*)",
+      "Bash(git push --delete:*)",
+      "Bash(git push origin --delete:*)",
+      "Bash(git push --mirror:*)",
+      "Bash(git push --all:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git rebase -i:*)",
+      "Bash(git rebase --interactive:*)",
+      "Bash(git commit --amend:*)",
+      "Bash(git branch:*)",
+      "Bash(git checkout -b:*)",
+      "Bash(git checkout -B:*)",
+      "Bash(git switch -c:*)",
+      "Bash(git switch -C:*)",
+      "Bash(git clean:*)",
+      "Bash(git filter-branch:*)",
+      "Bash(git update-ref:*)",
+      "Bash(rm -rf:*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && echo '== BIOBUZZ session start: read CLAUDE.md and docs/claude/GUARDRAILS.md, then ask who is programming ==' && git fetch -q origin 2>/dev/null; git status -sb | head -15; echo '-- last robot deploy:'; tail -n 1 logs/deploy_history.jsonl 2>/dev/null || echo 'none on this laptop'; grep -h '\"offline-unpushed\"' logs/deploy_history.jsonl 2>/dev/null | tail -n 3"
+          }
+        ]
+      }
+    ]
+  }
+}

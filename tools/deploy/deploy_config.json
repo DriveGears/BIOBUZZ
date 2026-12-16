@@ -1,0 +1,10 @@
+{
+  "team": "BIOBUZZ (FTC 20261)",
+  "robot_ssid": "20261-RC",
+  "robot_ip": "192.168.43.1",
+  "adb_port": 5555,
+  "apk": "TeamCode/build/outputs/apk/debug/TeamCode-debug.apk",
+  "hub_log_dir": "/sdcard/FIRST/biobuzz_logs",
+  "competition_branch": "merge-master-odometry-fusion",
+  "mac_wifi_interface": "en0"
+}

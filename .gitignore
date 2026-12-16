@@ -79,3 +79,7 @@ lint/generated/
 lint/outputs/
 lint/tmp/
 # lint/reports/
+# BIOBUZZ: robot logs pulled to this laptop, and per-laptop deploy settings
+logs/
+tools/deploy/deploy.local.json
+__pycache__/
