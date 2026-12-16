@@ -820,6 +820,15 @@ public class turretSubsystem {
     public double getReadyAfterStopMs() { return readiness.getReadyAfterStopMs(); }
     public double getReadyAfterEnableMs() { return readiness.getReadyAfterEnableMs(); }
     public double getUpdateMicros() { return dbgUpdateUs; }
+    public double getOdometryMicros() { return dbgOdoUs; }
+    public double getVisionMicros() { return dbgVisionUs; }
+    public double getControlMicros() { return dbgControlUs; }
+    public long getLoopCount() { return loopCount; }
+    public double getLoopDtMs() { return dbgDtMs; }
+    public boolean isAutoAimEnabled() { return autoAimEnabled; }
+    public double getTurretCurrentAmps() { return lastCurrentA; }
+    public boolean isIndicatorEnabled() { return robot.isShooterIndicatorEnabled(); }
+    public double getOdometryAgeMs() { return clock.milliseconds() - odometry.getLastReadMs(); }
     public double getRobotSpeedInPerSec() { return motion.getSpeedInPerSec(); }
     public boolean isRobotStopped() { return motion.isStopped(); }
     public double getAppliedPower() { return motor.getAppliedPower(); }
