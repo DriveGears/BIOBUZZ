@@ -24,6 +24,7 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.TurretIndicator;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConfigSnapshot;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretMotorControl;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretParts;
+import org.firstinspires.ftc.teamcode.subsystems.turret.VisionPoseEstimator;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretTelemetry;
 import org.firstinspires.ftc.teamcode.subsystems.turret.VisionTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretMath;
@@ -546,6 +547,10 @@ public class turretSubsystem {
     public int getLandmarkLinkCount() { return landmarks.getLinkCount(); }
     public double getPredictionLeadDeg() { return fusion.getPredictionLeadDeg(); }
     public double getTargetBearingRateDegPerSec() { return fusion.getRateDps(); }
+    /** Odometry {x in, y in, heading rad}, Pedro frame. */
+    public double[] getOdometryPose() { return odometry.currentPose(); }
+    /** Vision robot pose from this loop's frame (logging/display only, decision 0003). */
+    public VisionPoseEstimator.Result getVisionPose() { return vision.getVisionPose(); }
     public double getFieldTargetXIn() { return fusion.isValid() ? fusion.getX() : Double.NaN; }
     public double getFieldTargetYIn() { return fusion.isValid() ? fusion.getY() : Double.NaN; }
     public boolean isTargetClamped() { return motor.isTargetClamped(); }

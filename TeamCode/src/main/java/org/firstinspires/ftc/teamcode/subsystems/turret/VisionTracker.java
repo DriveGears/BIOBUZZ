@@ -13,6 +13,9 @@ import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.TX_MEDIA
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 
+import org.firstinspires.ftc.teamcode.hardware.OdometryConfig;
+import org.firstinspires.ftc.teamcode.subsystems.turretSubsystem;
+
 import java.util.List;
 
 /**
@@ -48,6 +51,13 @@ public final class VisionTracker {
     private double visionSolutionBearingDeg = Double.NaN;
     private boolean newFrameThisLoop;
     private final TagAngleLog tagAngleLog = new TagAngleLog();
+    // Vision robot pose (decision 0003): logging only, nothing steers from it yet.
+    private static final int MAX_POSE_TAGS = 8;
+    private final int[] poseIds = new int[MAX_POSE_TAGS];
+    private final double[] poseTx = new double[MAX_POSE_TAGS];
+    private final double[] poseTy = new double[MAX_POSE_TAGS];
+    private VisionPoseEstimator.Result visionPose = VisionPoseEstimator.Result.NONE;
+    private double[] visionPoseOdo;
     private long framesTotal;
     private double lastFrameWallMs = -1;
     private double frameIntervalMs;
@@ -63,6 +73,8 @@ public final class VisionTracker {
     public void update(double nowMs, int currentTicks) {
         newFrameThisLoop = false;
         tagAngleLog.clear();
+        visionPose = VisionPoseEstimator.Result.NONE;
+        visionPoseOdo = null;
         double targetAgeBeforeFrameMs = lastTargetSeenMs < 0
                 ? Double.POSITIVE_INFINITY : nowMs - lastTargetSeenMs;
         LLResult result = p.limelight.getLatestResult();
@@ -113,6 +125,7 @@ public final class VisionTracker {
         double captureTimeMs = nowMs - lastLatencyMs;
         double ticksAtCapture = p.encoderHistory.ticksAt(captureTimeMs);
         dbgTicksAtCapture = ticksAtCapture;
+        updateVisionPose(tags, captureTimeMs, ticksAtCapture);
 
         if (!targetVisible) {
             directVisionFusionTrusted = false;
@@ -284,6 +297,30 @@ public final class VisionTracker {
     public double getVisionSolutionBearingDeg() { return visionSolutionBearingDeg; }
     public boolean isNewFrameThisLoop() { return newFrameThisLoop; }
     public TagAngleLog getTagAngleLog() { return tagAngleLog; }
+    /** This loop's vision pose; NONE on loops without a new frame. */
+    public VisionPoseEstimator.Result getVisionPose() { return visionPose; }
+    /** Odometry {x, y, heading rad} at the frame's capture time, or null. */
+    public double[] getVisionPoseOdometry() { return visionPoseOdo; }
+
+    private void updateVisionPose(List<LLResultTypes.FiducialResult> tags,
+                                  double captureTimeMs, double ticksAtCapture) {
+        if (tags == null || tags.isEmpty() || !p.odometry.isPoseValid()) return;
+        double[] odo = p.odometry.poseAt(captureTimeMs);
+        if (odo == null) return;
+        int n = 0;
+        for (LLResultTypes.FiducialResult tag : tags) {
+            if (n >= MAX_POSE_TAGS) break;
+            poseIds[n] = tag.getFiducialId();
+            poseTx[n] = TagGeometry.correctedTargetXDegrees(tag);
+            poseTy[n] = TagGeometry.correctedTargetYDegrees(tag);
+            n++;
+        }
+        visionPoseOdo = odo;
+        visionPose = VisionPoseEstimator.estimate(poseIds, poseTx, poseTy, n,
+                ticksAtCapture / (AIM_DIRECTION_SIGN * TICKS_PER_DEGREE), odo,
+                turretSubsystem.CAMERA_HEIGHT_IN, turretSubsystem.CAMERA_UP_ANGLE_DEG,
+                OdometryConfig.TURRET_PIVOT_FORWARD_IN, OdometryConfig.TURRET_PIVOT_LEFT_IN);
+    }
     public long getFramesTotal() { return framesTotal; }
     public double getFrameIntervalMs() { return frameIntervalMs; }
     public double getStalenessMs() { return dbgStaleness; }

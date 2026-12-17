@@ -161,5 +161,18 @@ public final class TurretTelemetry {
         r.put("odo_tracking", p.tracking.isOdometryTrackingActive());
         // Per-tag angles (logging only, decision 0003); keep these last.
         p.vision.getTagAngleLog().logTo(r);
+        // Vision robot pose (logging only, decision 0003): only on loops with a new frame.
+        VisionPoseEstimator.Result vp = p.vision.getVisionPose();
+        double[] vo = p.vision.getVisionPoseOdometry();
+        r.put("vpose_valid", vp.valid);
+        r.put("vpose_x_in", vp.xIn);
+        r.put("vpose_y_in", vp.yIn);
+        r.put("vpose_err_in", vp.errorIn);
+        r.put("vpose_spread_in", vp.spreadIn);
+        r.put("vpose_tags", vp.tagsUsed);
+        r.put("vpose_near_up", vp.valid ? (vp.state == HiveTagMap.HiveState.NEAR_UP ? 1 : 0) : -1);
+        r.put("vpose_odo_x_in", vo == null ? Double.NaN : vo[0]);
+        r.put("vpose_odo_y_in", vo == null ? Double.NaN : vo[1]);
+        r.put("vpose_odo_heading_deg", vo == null ? Double.NaN : Math.toDegrees(vo[2]));
     }
 }
