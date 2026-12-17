@@ -16,3 +16,4 @@ or a tuning choice that looks wrong but isn't (e.g. "turret kP is low on purpose
 |---|---|---|
 | [0001](0001-protected-master-and-student-branches.md) | Protected master, one branch per student, lead approval | Accepted |
 | [0002](0002-telemetry-in-every-opmode.md) | Every OpMode records with FlightRecorder | Accepted |
+| [0003](0003-own-vision-localization.md) | Own vision localization instead of Limelight MegaTag | Proposed |
