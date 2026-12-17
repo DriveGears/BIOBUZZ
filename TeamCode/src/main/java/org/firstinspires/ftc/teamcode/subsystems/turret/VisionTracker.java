@@ -58,6 +58,9 @@ public final class VisionTracker {
     private final double[] poseTy = new double[MAX_POSE_TAGS];
     private VisionPoseEstimator.Result visionPose = VisionPoseEstimator.Result.NONE;
     private double[] visionPoseOdo;
+    // Each HIVE's tip state, measured from a cluster's outer tags (null until first seen).
+    private HiveTagMap.HiveState redHiveState, blueHiveState;
+    private double refBiasX = Double.NaN, refBiasY = Double.NaN;
     private long framesTotal;
     private double lastFrameWallMs = -1;
     private double frameIntervalMs;
@@ -302,6 +305,32 @@ public final class VisionTracker {
     /** Odometry {x, y, heading rad} at the frame's capture time, or null. */
     public double[] getVisionPoseOdometry() { return visionPoseOdo; }
 
+    /** Fused correction (fused = odometry + bias), used only to pick an unknown HIVE state. */
+    public void setReferenceBias(double biasX, double biasY) {
+        refBiasX = biasX;
+        refBiasY = biasY;
+    }
+    public HiveTagMap.HiveState getRedHiveState() { return redHiveState; }
+    public HiveTagMap.HiveState getBlueHiveState() { return blueHiveState; }
+
+    private void updateHiveStates(int n) {
+        for (int first = 30; first <= 42; first += 4) {
+            int a = -1, b = -1;
+            for (int i = 0; i < n; i++) {
+                if (poseIds[i] == first) a = i;
+                if (poseIds[i] == first + 3) b = i;
+            }
+            if (a < 0 || b < 0) continue;
+            Boolean raised = VisionPoseEstimator.raisedFromOuterTags(poseTx[a], poseTy[a],
+                    poseTx[b], poseTy[b], turretSubsystem.CAMERA_HEIGHT_IN,
+                    turretSubsystem.CAMERA_UP_ANGLE_DEG);
+            if (raised == null) continue;
+            HiveTagMap.HiveState state = VisionPoseEstimator.stateFor(first, raised);
+            if (HiveTagMap.isRedTag(first)) redHiveState = state;
+            else blueHiveState = state;
+        }
+    }
+
     private void updateVisionPose(List<LLResultTypes.FiducialResult> tags,
                                   double captureTimeMs, double ticksAtCapture) {
         if (tags == null || tags.isEmpty() || !p.odometry.isPoseValid()) return;
@@ -316,8 +345,11 @@ public final class VisionTracker {
             n++;
         }
         visionPoseOdo = odo;
-        visionPose = VisionPoseEstimator.estimate(poseIds, poseTx, poseTy, n,
+        updateHiveStates(n);
+        visionPose = VisionPoseEstimator.estimate(redHiveState, blueHiveState,
+                poseIds, poseTx, poseTy, n,
                 ticksAtCapture / (AIM_DIRECTION_SIGN * TICKS_PER_DEGREE), odo,
+                odo[0] + refBiasX, odo[1] + refBiasY,
                 turretSubsystem.CAMERA_HEIGHT_IN, turretSubsystem.CAMERA_UP_ANGLE_DEG,
                 OdometryConfig.TURRET_PIVOT_FORWARD_IN, OdometryConfig.TURRET_PIVOT_LEFT_IN);
     }

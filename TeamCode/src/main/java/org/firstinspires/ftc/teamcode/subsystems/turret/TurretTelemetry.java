@@ -15,6 +15,11 @@ public final class TurretTelemetry {
 
     private TurretTelemetry() { }
 
+    /** 1 = near CELL raised, 0 = far CELL raised, -1 = not measured yet. */
+    private static int stateCode(HiveTagMap.HiveState s) {
+        return s == null ? -1 : (s == HiveTagMap.HiveState.NEAR_UP ? 1 : 0);
+    }
+
     public static void logTo(FlightRecorder r, turretSubsystem t, TurretParts p) {
         r.put("tur_loop", t.getLoopCount());
         r.put("tur_dt_ms", t.getLoopDtMs());
@@ -174,5 +179,20 @@ public final class TurretTelemetry {
         r.put("vpose_odo_x_in", vo == null ? Double.NaN : vo[0]);
         r.put("vpose_odo_y_in", vo == null ? Double.NaN : vo[1]);
         r.put("vpose_odo_heading_deg", vo == null ? Double.NaN : Math.toDegrees(vo[2]));
+        r.put("vpose_red_state", stateCode(p.vision.getRedHiveState()));
+        r.put("vpose_blue_state", stateCode(p.vision.getBlueHiveState()));
+        // Kalman filter, shadow mode: fused = odometry + bias.
+        PoseFusionFilter pf = t.getPoseFilter();
+        r.put("fuse_seeded", pf.isSeeded());
+        r.put("fuse_x_in", pf.fusedX(p.odometry.getFieldXIn()));
+        r.put("fuse_y_in", pf.fusedY(p.odometry.getFieldYIn()));
+        r.put("fuse_bias_x_in", pf.getBiasX());
+        r.put("fuse_bias_y_in", pf.getBiasY());
+        r.put("fuse_sigma_in", pf.getSigmaIn());
+        r.put("fuse_innov_in", pf.getLastInnovationIn());
+        r.put("fuse_accepted_now", pf.wasAcceptedThisLoop());
+        r.put("fuse_accepted", pf.getAccepted());
+        r.put("fuse_rejected", pf.getRejected());
+        r.put("fuse_reseeds", pf.getReseeds());
     }
 }

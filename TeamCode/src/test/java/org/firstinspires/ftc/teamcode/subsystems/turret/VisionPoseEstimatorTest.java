@@ -81,7 +81,6 @@ public class VisionPoseEstimatorTest {
         assertTrue(r.valid);
         assertEquals(100, r.xIn, EPS);
         assertEquals(120, r.yIn, EPS);
-        assertEquals(HiveState.FAR_UP, r.state);
     }
 
     @Test
@@ -92,6 +91,44 @@ public class VisionPoseEstimatorTest {
                 truth, odo, 0.0, 0, 0);
         assertEquals(HiveState.FAR_UP, r.state);
         assertEquals(Math.hypot(3, 2), r.errorIn, EPS);
+    }
+
+    @Test
+    public void outerTagsTellRaisedFromLowered() {
+        double[] pose = {60, 25, Math.toRadians(85)};
+        for (HiveState state : HiveState.values()) {
+            double[] a = view(30, state, pose, 0, 0, 0);
+            double[] b = view(33, state, pose, 0, 0, 0);
+            Boolean raised = VisionPoseEstimator.raisedFromOuterTags(a[0], a[1], b[0], b[1], CAM_H, PITCH);
+            assertEquals("30-33 sit on the near CELL", state == HiveState.NEAR_UP, raised);
+            assertEquals(state, VisionPoseEstimator.stateFor(30, raised));
+        }
+        // Far CELL: raised means FAR_UP.
+        assertEquals(HiveState.FAR_UP, VisionPoseEstimator.stateFor(35, true));
+        assertEquals(HiveState.NEAR_UP, VisionPoseEstimator.stateFor(35, false));
+    }
+
+    @Test
+    public void eachHiveUsesItsOwnTipState() {
+        double[] pose = {72, 30, Math.toRadians(90)};
+        int[] ids = {30, 31, 32, 33, 42, 43, 44, 45};
+        double[] tx = new double[8], ty = new double[8];
+        for (int i = 0; i < 8; i++) {
+            HiveState s = ids[i] < 38 ? HiveState.NEAR_UP : HiveState.FAR_UP;   // red raised, blue lowered
+            double[] a = view(ids[i], s, pose, 0, 0, 0);
+            tx[i] = a[0];
+            ty[i] = a[1];
+        }
+        VisionPoseEstimator.Result known = VisionPoseEstimator.estimate(HiveState.NEAR_UP,
+                HiveState.FAR_UP, ids, tx, ty, 8, 0, pose, Double.NaN, Double.NaN, CAM_H, PITCH, 0, 0);
+        assertEquals(72, known.xIn, EPS);
+        assertEquals(30, known.yIn, EPS);
+        assertEquals(0, known.spreadIn, EPS);
+        // Unknown states: the combination closest to the reference wins, here the right one.
+        VisionPoseEstimator.Result unknown = VisionPoseEstimator.estimate(null, null, ids, tx, ty, 8,
+                0, new double[] {119, 30, Math.toRadians(90)}, 72, 30, CAM_H, PITCH, 0, 0);
+        assertEquals(72, unknown.xIn, EPS);
+        assertEquals(0, unknown.spreadIn, EPS);
     }
 
     @Test

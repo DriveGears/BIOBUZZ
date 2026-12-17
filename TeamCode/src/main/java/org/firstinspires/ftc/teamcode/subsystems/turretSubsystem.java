@@ -24,6 +24,7 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.TurretIndicator;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConfigSnapshot;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretMotorControl;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretParts;
+import org.firstinspires.ftc.teamcode.subsystems.turret.PoseFusionFilter;
 import org.firstinspires.ftc.teamcode.subsystems.turret.VisionPoseEstimator;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretTelemetry;
 import org.firstinspires.ftc.teamcode.subsystems.turret.VisionTracker;
@@ -209,6 +210,19 @@ public class turretSubsystem {
      * Capture latency is already removed by capture-time pose/encoder history.
      */
     public static boolean VELOCITY_PREDICTION_ENABLED = true;
+    // Vision + odometry Kalman filter (decision 0003). SHADOW MODE: computed and logged only.
+    /** Vision position error, 1 sigma, in. Lower = trust vision more. */
+    public static double FUSE_VISION_SIGMA_IN = 3.0;
+    /** Odometry drift per inch driven (in/in). Higher = trust odometry less. */
+    public static double FUSE_ODO_DRIFT_PER_IN = 0.05;
+    /** Odometry drift with time alone (in/s). */
+    public static double FUSE_ODO_DRIFT_IN_PER_SEC = 0.2;
+    /** Hold back a vision pose more than this many sigmas away. */
+    public static double FUSE_GATE_SIGMA = 4.0;
+    /** Re-seed after this many held-back poses in a row that agree. */
+    public static int FUSE_RESEED_FRAMES = 10;
+    /** Ignore vision while turning faster than this (deg/s). */
+    public static double FUSE_MAX_TURN_RATE_DEG_PER_SEC = 150.0;
     public static double VELOCITY_PREDICTION_LOOKAHEAD_MS = 80.0;
     public static double VELOCITY_PREDICTION_MAX_LEAD_DEG = 6.0;
     public static final double FUSION_RATE_FILTER_ALPHA = 0.65;
@@ -436,6 +450,7 @@ public class turretSubsystem {
         }
         encoderHistory.save(nowMs, currentTicks);
         vision.update(nowMs, currentTicks);
+        updatePoseFilter(nowMs);
         fusion.updatePrediction();
         tracking.update(nowMs, hardLimitFault, autoAimEnabled);
         long t2 = System.nanoTime();
@@ -547,6 +562,36 @@ public class turretSubsystem {
     public int getLandmarkLinkCount() { return landmarks.getLinkCount(); }
     public double getPredictionLeadDeg() { return fusion.getPredictionLeadDeg(); }
     public double getTargetBearingRateDegPerSec() { return fusion.getRateDps(); }
+    private final PoseFusionFilter poseFilter = new PoseFusionFilter();
+    private final PoseFusionFilter.Params poseFilterParams = new PoseFusionFilter.Params();
+
+    /** Shadow mode: the fused pose is logged; nothing steers from it yet. */
+    private void updatePoseFilter(double nowMs) {
+        PoseFusionFilter.Params p = poseFilterParams;
+        p.visionSigmaIn = FUSE_VISION_SIGMA_IN;
+        p.odoDriftPerIn = FUSE_ODO_DRIFT_PER_IN;
+        p.odoDriftInPerSec = FUSE_ODO_DRIFT_IN_PER_SEC;
+        p.gateSigma = FUSE_GATE_SIGMA;
+        p.reseedFrames = FUSE_RESEED_FRAMES;
+        p.maxTurnRateDegPerSec = FUSE_MAX_TURN_RATE_DEG_PER_SEC;
+        if (!odometry.isPoseValid()) return;
+        poseFilter.predict(odometry.getFieldXIn(), odometry.getFieldYIn(), nowMs, p);
+        VisionPoseEstimator.Result vp = vision.getVisionPose();
+        double[] vo = vision.getVisionPoseOdometry();
+        if (vp.valid && vo != null) {
+            int reseedsBefore = poseFilter.getReseeds();
+            poseFilter.update(vp.xIn, vp.yIn, vo[0], vo[1], vp.spreadIn,
+                    Math.toDegrees(odometry.getHeadingRateRadPerSec()), p);
+            if (poseFilter.getReseeds() != reseedsBefore) {
+                event(String.format(java.util.Locale.US, "POSE_FILTER_RESEED bias=(%.1f, %.1f)",
+                        poseFilter.getBiasX(), poseFilter.getBiasY()));
+            }
+        }
+        if (poseFilter.isSeeded()) vision.setReferenceBias(poseFilter.getBiasX(), poseFilter.getBiasY());
+    }
+
+    public PoseFusionFilter getPoseFilter() { return poseFilter; }
+
     /** Odometry {x in, y in, heading rad}, Pedro frame. */
     public double[] getOdometryPose() { return odometry.currentPose(); }
     /** Vision robot pose from this loop's frame (logging/display only, decision 0003). */
