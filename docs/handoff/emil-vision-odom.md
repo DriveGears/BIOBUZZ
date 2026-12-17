@@ -1,11 +1,16 @@
 # Handoff: emil/vision-odom
-Updated: 2026-12-17 15:00 by Emil (with Claude)
+Updated: 2026-12-17 15:30 by Emil (with Claude)
 
 ## Goal
 Correct Pinpoint odometry with our own Limelight-based localization (decision 0003), then build
 shoot-on-the-move on top. Order agreed with Emil: finish odometry + vision fusion BEFORE SOTM.
 
 ## Done (with evidence)
+- **`6c21205` (behaviour change): tag height 50.9 → 48.2 in + RPM table distances 40/60/80 → 36.45/54.95/73.44**
+  (remapped through the ty→distance formula so each physical spot keeps its RPM). Robot-tested:
+  `20261217_142416_teleop` — 8 feeds at 45–77 in, RPM 2975/3000 as intended, still+visible aim |err| median 1.7°
+  (59 % within 2°), hive visible in 95 % of frames (79 % in `131026` before). Emil: "really good", missed ~1 of 9.
+  No pre-change hit rate exists to compare. Rollback: `git revert 6c21205`.
 - PR #7 (turret split) merged to master 2026-12-17 (merged by Kayla0129); master merged into this branch, no file changes.
 - `docs/decisions/0003-own-vision-localization.md` (Proposed): own localization, not Limelight MegaTag —
   no `.fmap` exists for the tipping HIVEs, camera's map is from an old game, MegaTag can't handle a turret camera.
@@ -39,15 +44,17 @@ Then: Pedro-frame conversion of HiveTagMap → tag angles → robot pose (pure m
   affect autos and our localization. The ODO CALIBRATION test should settle it.
 - Odometry drift while driving: unmeasured. `YAW_SCALAR = 1.0` and ticks/mm = factory, never calibrated.
 - `ODO_STATUS FAULT_BAD_READ` ×2 in `20261217_125449_teleop` and ×2 in `20261217_134706_teleop`; none in 135620.
-- `DEFAULT_TAG_HEIGHT_IN = 50.9` (distance code) is ~2.7 in high → distance reads ~8 % long, but the RPM table
-  was tuned on it. Change only together with an RPM retune.
+- `142416` had 198 TARGET_ACQUIRED/197 TARGET_LOST in 50 s (short drops; still 95 % visible) — watch it.
+- `142132` started with the turret outside its hard limit (`HARD_LIMIT_FAULT ticks=922`) → auto-aim blocked all run.
+  Center the turret before INIT.
+- Tag-height change is its own topic: consider a small separate PR for it (easier review/revert).
 - Lowered CELL (table 34.2 in) and blue HIVE not robot-checked yet (Emil said the 34–37 frames in 135620 were his
   mistake; ignore them).
 - Tell the lead (nikitaartsim) about decision 0003 before odometry behaviour changes (draft message was given in chat).
 - Unknown which CELL was raised on each HIVE during 135620 (data fits red far CELL raised).
 
 ## Robot state
-Code on robot: emil/vision-odom@0857132 (deployed 14:39; behaves like master, extra logging only)
+Code on robot: emil/vision-odom@6c21205 (deployed 14:58; tag height 48.2 + remapped RPM table, plus tag-angle logging)
 Changed only on the robot, not in code yet: **Limelight Pipeline 1** — Marker Size 165.1 → **82.55 mm** (real tag,
 manual p.74), Full 3D Targeting No → **Yes**, Detector Downscale **1.5** (unchanged), camera pose in robot all 0.
 Limelight shows "AprilTag size mismatch: Slider 82.550mm, Map 165.100mm" (old field map; harmless, we don't use
