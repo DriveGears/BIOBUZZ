@@ -32,16 +32,22 @@ ODO CALIBRATION test (OpMode "ODO CALIBRATION", already on the robot, no upload 
 points on the field. Y = next test, A = start, B = end. Do: STRAIGHT_FWD ×2 (96 in tape), SPIN_CCW 5 turns,
 LOOP_RETURN ×2 (match-like 30 s loop, back exactly on the start mark). Then "get the logs" and
 `python3 -I tools/analyze_odometry_log.py logs/hub/<run> --truth STRAIGHT_FWD=96 SPIN_CCW=1800`.
-Gives driving drift, yaw/scale corrections, and which way Pedro's axes point (open question 1).
+Emil (12-17) doesn't think the full test helps; a 1-minute sanity check in ODO CALIBRATION live telemetry is the
+fallback: push +x (x should rise), push left (y should rise), quarter turn left (heading ≈ +90).
 
 Then: Pedro-frame conversion of HiveTagMap → tag angles → robot pose (pure math + unit tests, logging only)
 → robot run comparing vision pose vs odometry → nudge odometry behind an on/off flag → flag on/off robot test → PR.
 
 ## Open questions / blockers
-- **Frame mismatch:** in `20261217_135620_teleop`, `FUSION_SEED source=target field=(120.4, -4.3)` — the hive
-  should be near (72, 72) in Pedro's frame (Emil: Pedro (0,0) = corner where audience wall meets blue alliance
-  wall). Either the start pose isn't really (56, 8, 0°) or the axes differ. Doesn't affect aiming (relative), does
-  affect autos and our localization. The ODO CALIBRATION test should settle it.
+- **Field frame (confirmed by Emil 12-17):** Pedro (0,0) = corner of AUDIENCE wall and RED wall, +x toward the blue
+  wall, +y toward the far wall, heading 0 = facing +x (blue), +90 = facing +y. Same axes as `HiveTagMap`, so
+  **Pedro = HiveTagMap + (72, 72)**. Hive pivots at about (59.25, 72) red and (84.75, 72) blue.
+- **Odometry frame vs field:** `FUSION_SEED field=(120.4, -4.3)` in `135620` and odometry y down to -50 in `142416`
+  are explained by Emil's test setup: robot started mid-field with the gyro not zeroed, while `OdometryConfig`
+  assumes (56, 8, 0°). In `135620` cluster 30 landed consistently at (107.3, 6.5) (41 slow frames, spread ~1.5 in),
+  so odometry + camera agree with each other in a shifted/rotated frame. Still unexplained: in `142416` the same
+  estimate scatters 30–40 in (529 frames). Ask Emil whether the robot was re-placed or the gyro reset mid-run.
+  For fusion runs, start on the real start pose with heading 0 (or seed odometry from vision).
 - Odometry drift while driving: unmeasured. `YAW_SCALAR = 1.0` and ticks/mm = factory, never calibrated.
 - `ODO_STATUS FAULT_BAD_READ` ×2 in `20261217_125449_teleop` and ×2 in `20261217_134706_teleop`; none in 135620.
 - `142416` had 198 TARGET_ACQUIRED/197 TARGET_LOST in 50 s (short drops; still 95 % visible) — watch it.
@@ -78,3 +84,5 @@ Our angle approach doesn't need Full 3D; `BankAim` side estimate now reads real 
   `shot_ready` was 1 for only 1 of 8 feeds: feeding doesn't wait for the wheel. Normal recovery 0.30–0.40 s.
   Ideas (one at a time, flagged): hold feed until `shot_ready`; one ball per feed / pause ~0.5 s; tune
   `FEED_RECOVERY_POWER_BOOST` (0.15). Shooter is mostly Kayla's tuning: check with her/the lead first.
+- Flywheel recovery is a major cause of misses (Emil, 12-17). A GitHub issue couldn't be filed: the repo has issues
+  disabled. Ask the lead to enable them or say where bugs go.
