@@ -102,7 +102,7 @@ public class turretSubsystem {
      * 30-degree HIVE tag-plane angle.
      */
     public static double CAMERA_HEIGHT_IN = 15.0;
-    public static double DEFAULT_TAG_HEIGHT_IN = 50.9;
+    public static double DEFAULT_TAG_HEIGHT_IN = 48.2; // measured 12-17 (20261217_135620, 469 frames); was 50.9
     public static double CAMERA_UP_ANGLE_DEG = 35;
     /**
      * True when the Limelight is rolled 180 degrees around its optical axis.
