@@ -1,38 +1,67 @@
 # Handoff: emil/vision-odom
-Updated: 2026-12-16 18:15 by Emil (with Claude)
+Updated: 2026-12-17 15:00 by Emil (with Claude)
 
 ## Goal
-Use the Limelight 3D pose to correct Pinpoint odometry so the saved hive position and turret aim stay accurate (better shots).
+Correct Pinpoint odometry with our own Limelight-based localization (decision 0003), then build
+shoot-on-the-move on top. Order agreed with Emil: finish odometry + vision fusion BEFORE SOTM.
 
 ## Done (with evidence)
-- Branch created from `emil/turret-split` (PR #7, robot-tested, waiting on the lead) because this work builds on its
-  `subsystems/turret/` classes (`OdometryTracker`, `FieldTargetFusion`, `VisionTracker`). No code changes yet.
-- Confirmed 3D pose is still OFF on the robot: `vis_cluster_roll_deg` is 0 on every visible frame in all runs
-  through `20261216_170938_teleop`; 1–7 `CELL_SWITCH` events per run (BLUE flips between clusters 38 and 42).
-- Earlier finding (2026-12-16 logs): standing-still odometry drift is 0.09 in or less and 0.28° or less; drift while driving can't
-  be measured from teleop logs because the vision goal estimate jumps when the cluster flips.
+- PR #7 (turret split) merged to master 2026-12-17 (merged by Kayla0129); master merged into this branch, no file changes.
+- `docs/decisions/0003-own-vision-localization.md` (Proposed): own localization, not Limelight MegaTag —
+  no `.fmap` exists for the tipping HIVEs, camera's map is from an old game, MegaTag can't handle a turret camera.
+- `HiveTagMap` + `HiveTagMapTest` (8 tests): field poses of tags 30–45 for both tip states, from manual TU13
+  §9.6/9.9 (pages 69–77). Field-centre frame (+X blue, +Y away from audience, +Z up). Not used by code yet —
+  builds only. Raised-CELL tag height robot-checked: `20261217_135620_teleop`, cluster 30, 469 frames,
+  height from 13 in tag spacing + ty = **48.2 in** vs table 48.5 (vs old constant 50.9). Distance from this method
+  48.5 in vs `vis_dist_raw_in` 47.2 → camera height 15 in / pitch 35° look right.
+- `TagAngleLog`: logs per frame `vis_tag_seen`, `vis_tag0..3_{id,tx_deg,ty_deg,area}` (logging only) —
+  robot-tested: `20261217_135620_teleop`, 665 frames with tags, loop 17 ms median (normal).
+  (The earlier 3D-pose version logged all zeros in `20261217_134706_teleop`; replaced, no Full 3D needed.)
+- Read Edward's Limelight aim: it already fuses — vision re-anchors a saved hive point in odometry coords
+  (`FieldTargetFusion`), latency-correct via `poseAt(captureTimeMs)`; while tags are visible the motor follows
+  live vision directly (`visionTargetTicks`), odometry prediction only on dropout.
 
 ## Next step (exact)
-Turn on Full 3D in the Limelight (web UI setting, not code):
-1. Robot on, laptop on `20261-RC`, open http://limelight.local:5801 (or http://172.29.0.1:5801).
-2. Pipeline 1 (AprilTag) → 3D/Advanced → enable Full 3D; set tag size to the measured black-square edge in mm; Save.
-3. Run any TeleOp ~30 s with a CELL in view, then "get the logs". Check `vis_cluster_roll_deg` is non-zero and
-   `CELL_SWITCH` flipping stops.
+ODO CALIBRATION test (OpMode "ODO CALIBRATION", already on the robot, no upload needed; procedure in
+`tools/ODOMETRY_CALIBRATION.md`). Robot on start marks (56, 8, 0°); write down which way the robot's front
+points on the field. Y = next test, A = start, B = end. Do: STRAIGHT_FWD ×2 (96 in tape), SPIN_CCW 5 turns,
+LOOP_RETURN ×2 (match-like 30 s loop, back exactly on the start mark). Then "get the logs" and
+`python3 -I tools/analyze_odometry_log.py logs/hub/<run> --truth STRAIGHT_FWD=96 SPIN_CCW=1800`.
+Gives driving drift, yaw/scale corrections, and which way Pedro's axes point (open question 1).
 
-Then:
-1. Measure real driving drift with the odometry calibration OpMode's LOOP_RETURN test (taped start mark) + `tools/analyze_odometry_log.py`.
-2. Log the Limelight botpose (MegaTag) next to odometry: logging only, nothing steers yet.
-3. Fuse it into odometry behind an on/off flag; robot-test like PR #7.
+Then: Pedro-frame conversion of HiveTagMap → tag angles → robot pose (pure math + unit tests, logging only)
+→ robot run comparing vision pose vs odometry → nudge odometry behind an on/off flag → flag on/off robot test → PR.
 
 ## Open questions / blockers
-- Don't open a PR for this branch until PR #7 merges; then `git merge origin/master` into it.
-- Odometry also drives the autos: tell the lead (nikitaartsim) the plan before changing odometry behaviour.
-- Tag size for the 3D setting has to be measured on a real field tag.
+- **Frame mismatch:** in `20261217_135620_teleop`, `FUSION_SEED source=target field=(120.4, -4.3)` — the hive
+  should be near (72, 72) in Pedro's frame (Emil: Pedro (0,0) = corner where audience wall meets blue alliance
+  wall). Either the start pose isn't really (56, 8, 0°) or the axes differ. Doesn't affect aiming (relative), does
+  affect autos and our localization. The ODO CALIBRATION test should settle it.
+- Odometry drift while driving: unmeasured. `YAW_SCALAR = 1.0` and ticks/mm = factory, never calibrated.
+- `ODO_STATUS FAULT_BAD_READ` ×2 in `20261217_125449_teleop` and ×2 in `20261217_134706_teleop`; none in 135620.
+- `DEFAULT_TAG_HEIGHT_IN = 50.9` (distance code) is ~2.7 in high → distance reads ~8 % long, but the RPM table
+  was tuned on it. Change only together with an RPM retune.
+- Lowered CELL (table 34.2 in) and blue HIVE not robot-checked yet (Emil said the 34–37 frames in 135620 were his
+  mistake; ignore them).
+- Tell the lead (nikitaartsim) about decision 0003 before odometry behaviour changes (draft message was given in chat).
+- Unknown which CELL was raised on each HIVE during 135620 (data fits red far CELL raised).
 
 ## Robot state
-Code on robot: emil/turret-split@c430afd (from the 17:04–17:09 logs)
-Changed only on the robot, not in code yet: none known
+Code on robot: emil/vision-odom@0857132 (deployed 14:39; behaves like master, extra logging only)
+Changed only on the robot, not in code yet: **Limelight Pipeline 1** — Marker Size 165.1 → **82.55 mm** (real tag,
+manual p.74), Full 3D Targeting No → **Yes**, Detector Downscale **1.5** (unchanged), camera pose in robot all 0.
+Limelight shows "AprilTag size mismatch: Slider 82.550mm, Map 165.100mm" (old field map; harmless, we don't use
+MegaTag). Settings were lost once on a power cut right after changing them, so re-check after power cycles.
+Our angle approach doesn't need Full 3D; `BankAim` side estimate now reads real inches (it read 2× at 165.1).
 
 ## Not recorded anywhere else yet
-- This laptop now has `tools/deploy/deploy.local.json` with home Wi-Fi `wizrobotics` (not committed). Change it if
-  the usual network is different.
+- Limelight web UI is reachable from Chrome at http://172.29.0.1:5801 (limelight.local doesn't resolve);
+  laptop terminal can't reach it while on home Wi-Fi.
+- Downscale 1 (vs 1.5) raised Limelight latency ~63 → 86 ms median (`20261217_131026_teleop`); kept 1.5.
+- Camera image is visibly rolled; earlier `vis_cluster_roll_deg` median ≈ +14..23° includes the HIVE's 30° tilt.
+- 38↔42 `CELL_SWITCH` flips are probably the two blue CELLs of the same HIVE, not a bug.
+- SOTM plan with Edward's architecture: (1) while driving, aim from `fusion` targetTicks and let vision only
+  re-anchor the hive point (live-vision path compensates turning only, not translation); (2) ball-flight lead
+  (needs flight-time-vs-distance table); (3) RPM from lead distance; (4) turret velocity feedforward from
+  `rateDps` (check `tur_tgt_vel`); (5) fire-gating at release time. Each behind a flag.
+- Save the Limelight pipeline to a file (download button) and commit it so camera settings live in git.
