@@ -13,6 +13,7 @@ import org.firstinspires.ftc.teamcode.hardware.Hardware;
 import org.firstinspires.ftc.teamcode.subsystems.FlightRecorder;
 import org.firstinspires.ftc.teamcode.subsystems.shooterSubsystem;
 import org.firstinspires.ftc.teamcode.subsystems.turretSubsystem;
+import org.firstinspires.ftc.teamcode.subsystems.turret.PoseFusionFilter;
 import org.firstinspires.ftc.teamcode.subsystems.turret.VisionPoseEstimator;
 
 import java.util.Map;
@@ -443,8 +444,9 @@ public abstract class biobuzzTeleop extends LinearOpMode {
     private static final long VISION_DOT_HOLD_MS = 500;
 
     /**
-     * Display only (decision 0003): odometry robot in white, vision pose in magenta, and the
-     * HIVE pivots, on the FTC Dashboard field. Dashboard is centre-origin, so Pedro - 72.
+     * Display only (decision 0003): odometry robot in white, fused robot in green, vision pose
+     * in magenta, and the HIVE pivots, on the FTC Dashboard field. Dashboard is centre-origin,
+     * so Pedro - 72. The pose.* numbers feed tools/live_pose_view.py.
      */
     private void drawFieldPoses(TelemetryPacket packet) {
         final double c = 72.0;
@@ -458,6 +460,20 @@ public abstract class biobuzzTeleop extends LinearOpMode {
             field.setStroke("#ffffff");
             field.strokeCircle(x, y, 9);
             field.strokeLine(x, y, x + 9 * Math.cos(h), y + 9 * Math.sin(h));
+            // Pedro-frame numbers for tools/live_pose_view.py (odometry / vision / fused).
+            packet.put("pose.odo_x", odo[0]);
+            packet.put("pose.odo_y", odo[1]);
+            packet.put("pose.odo_h_deg", Math.toDegrees(h));
+            PoseFusionFilter pf = turret.getPoseFilter();
+            if (pf.isSeeded()) {
+                double fx = pf.fusedX(odo[0]), fy = pf.fusedY(odo[1]);
+                packet.put("pose.fused_x", fx);
+                packet.put("pose.fused_y", fy);
+                packet.put("pose.fused_sigma", pf.getSigmaIn());
+                field.setStroke("#00a05a");
+                field.strokeCircle(fx - c, fy - c, 9);
+                field.strokeLine(fx - c, fy - c, fx - c + 9 * Math.cos(h), fy - c + 9 * Math.sin(h));
+            }
         }
         VisionPoseEstimator.Result vp = turret.getVisionPose();
         long nowMs = System.currentTimeMillis();
@@ -465,6 +481,8 @@ public abstract class biobuzzTeleop extends LinearOpMode {
             shownVisionX = vp.xIn;
             shownVisionY = vp.yIn;
             shownVisionMs = nowMs;
+            packet.put("pose.vision_x", vp.xIn);
+            packet.put("pose.vision_y", vp.yIn);
             packet.put("vision_pose.err_in", vp.errorIn);
             packet.put("vision_pose.tags", vp.tagsUsed);
         }
