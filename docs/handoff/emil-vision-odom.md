@@ -72,3 +72,9 @@ Our angle approach doesn't need Full 3D; `BankAim` side estimate now reads real 
   (needs flight-time-vs-distance table); (3) RPM from lead distance; (4) turret velocity feedforward from
   `rateDps` (check `tur_tgt_vel`); (5) fire-gating at release time. Each behind a flag.
 - Save the Limelight pipeline to a file (download button) and commit it so camera settings live in git.
+- **Flywheel recovery miss (maybe later, Emil):** in `20261217_142416_teleop` the one miss (~1 of 9) was flywheel
+  recovery. Feed #8 (46.8 s) dipped to 2357 RPM (target 2975, other feeds dipped to 2786–2871) and took 0.67 s to
+  recover → likely 2 balls in one feed, 2nd fired mid-recovery. Feed #1 started 146 RPM low (ready tolerance 32).
+  `shot_ready` was 1 for only 1 of 8 feeds: feeding doesn't wait for the wheel. Normal recovery 0.30–0.40 s.
+  Ideas (one at a time, flagged): hold feed until `shot_ready`; one ball per feed / pause ~0.5 s; tune
+  `FEED_RECOVERY_POWER_BOOST` (0.15). Shooter is mostly Kayla's tuning: check with her/the lead first.
