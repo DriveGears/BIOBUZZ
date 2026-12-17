@@ -47,6 +47,7 @@ public final class VisionTracker {
     private double visionSolutionTimeMs = -1;
     private double visionSolutionBearingDeg = Double.NaN;
     private boolean newFrameThisLoop;
+    private final TagPoseLog tagPoseLog = new TagPoseLog();
     private long framesTotal;
     private double lastFrameWallMs = -1;
     private double frameIntervalMs;
@@ -61,6 +62,7 @@ public final class VisionTracker {
 
     public void update(double nowMs, int currentTicks) {
         newFrameThisLoop = false;
+        tagPoseLog.clear();
         double targetAgeBeforeFrameMs = lastTargetSeenMs < 0
                 ? Double.POSITIVE_INFINITY : nowMs - lastTargetSeenMs;
         LLResult result = p.limelight.getLatestResult();
@@ -101,6 +103,7 @@ public final class VisionTracker {
         }
         lastFrameTimestamp = frameTimestamp;
         newFrameThisLoop = true;
+        tagPoseLog.record(tags);
         framesTotal++;
         if (lastFrameWallMs >= 0) frameIntervalMs = nowMs - lastFrameWallMs;
         lastFrameWallMs = nowMs;
@@ -280,6 +283,7 @@ public final class VisionTracker {
     public double getVisionSolutionTimeMs() { return visionSolutionTimeMs; }
     public double getVisionSolutionBearingDeg() { return visionSolutionBearingDeg; }
     public boolean isNewFrameThisLoop() { return newFrameThisLoop; }
+    public TagPoseLog getTagPoseLog() { return tagPoseLog; }
     public long getFramesTotal() { return framesTotal; }
     public double getFrameIntervalMs() { return frameIntervalMs; }
     public double getStalenessMs() { return dbgStaleness; }
