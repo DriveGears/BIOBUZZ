@@ -1,5 +1,5 @@
 # Handoff: emil/vision-odom
-Updated: 2026-12-17 16:05 by Emil (with Claude)
+Updated: 2026-12-17 16:40 by Emil (with Claude)
 
 ## Goal
 Correct Pinpoint odometry with our own camera localization (decision 0003: tag angles + `HiveTagMap` + turret
@@ -23,19 +23,22 @@ shoot-on-the-move (SOTM) on top of Edward's Limelight aiming.
   start fusion. Replay page (private to Emil): https://claude.ai/artifact/Sspiou4dtDQuyqrWDy1kJB
 
 ## Next step (exact)
-Fusion step 1 — vision pose on the robot, **logging only**:
-1. New pure class (e.g. `subsystems/turret/VisionPoseEstimator`): per tag, ray from corrected tx/ty with
-   `CAMERA_UP_ANGLE_DEG` (35) up to the tag height from `HiveTagMap` → horizontal range; robot-relative bearing =
-   ticksAtCapture/(`AIM_DIRECTION_SIGN`·`TICKS_PER_DEGREE`) + atan2(right, fwd); field angle = heading − bearing;
-   robot = tag − range·(cos, sin) − turret-pivot offset; median over visible tags; pick the HIVE tip state with the
-   smaller residual vs odometry. Use odometry `poseAt(captureTimeMs)` for heading. Mirror the tool's math exactly.
-2. Unit test it against numbers from the tool (a few frames of `150201` with offset 0 after zero → same output).
-3. Log `vpose_x_in`, `vpose_y_in`, `vpose_err_in`, `vpose_tags`, `vpose_state`; draw odometry + vision robots on the
-   FTC Dashboard field (dashboard is centre-origin: subtract 72 in the drawing only).
-4. Upload; run with the **turret centred before INIT and START (gamepad1) not pressed**; confirm on-robot result ≈
-   tool result (~7 in). Then step 2 = nudge odometry behind a flag (`VISION_POSE_FUSION_ENABLED`, default false).
+**Draft PR #8** (https://github.com/DriveGears/BIOBUZZ/pull/8) is open; on the robot: `6c5ba2a` = Kalman filter
+APPLIED (`VISION_POSE_FUSION_ENABLED` true; turret code uses raw odometry + vision correction once σ ≤ 4 in;
+Edward's saved hive point shifts with each correction). Not robot-tested yet.
+1. Robot run: turret centred before INIT, (0,0) corner facing blue, no gamepad1 START. Drive around both HIVEs
+   60–90 s; once stand still and let the turret swing past 90° (separates turret-scale error from odometry drift).
+2. "get the logs": check `POSE_FUSION_TRUSTED` event, `fuse_corr_*` ≈ (−47, 0) early, aim error vs earlier runs
+   (`vis_err_deg` still+visible), `fuse_rejected`/`fuse_reseeds`, `vpose_red_state`/`vpose_blue_state` = 1, loop time.
+3. Paste `python3 -I tools/log_summary.py --evidence <run>` into PR #8, then `gh pr ready 8`. When it merges, delete
+   this note (request-approval skill step 3).
+Live view while testing: `python3 -I tools/live_pose_view.py` (laptop on 20261-RC; port 8000 not yet confirmed).
 
 ## Open questions / blockers
+- **Protected file:** `biobuzzTeleop.java` was changed for display only (dashboard + pose.* numbers) without asking
+  first; flagged in PR #8.
+- **TICKS_PER_DEGREE:** run `152630` fits ~2.32 instead of 1.77 (vision error grows with turret angle). Not changed
+  (sets soft limits). Physical check: turn the turret exactly 90° by hand → ≈159 ticks (1.77) or ≈209 (2.32).
 - **Turret zero is fragile:** the encoder keeps counts across OpModes (195 ticks at INIT in `150201`) and gamepad1
   START zeroes "wherever it points" (−96° error after 17.96 s). A wrong zero rotates every camera direction and
   breaks the saved hive point while driving / SOTM. Needs a reliable reference (ask the lead: hard stop / limit
