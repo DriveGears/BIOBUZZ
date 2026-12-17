@@ -5,9 +5,9 @@ package org.firstinspires.ftc.teamcode.subsystems.turret;
  * (TU13, sections 9.6 and 9.9). Pure geometry, no hardware, not used by any OpMode yet:
  * it is the tag map for our own vision localization (docs/decisions/0003).
  *
- * Frame: origin = field centre on the TILES, +X toward the blue side (right as seen from
- * the audience), +Y away from the audience, +Z up. Inches. This is NOT Pedro's 0-144
- * corner frame; convert before comparing with odometry.
+ * Frame: Pedro's field frame, the same one odometry uses. Origin = corner where the audience
+ * wall meets the red wall, +X toward the blue wall, +Y toward the far wall, +Z up from the
+ * TILES. Inches. The HIVE structure is centred at (72, 72).
  *
  * The tags are on the underside of each CELL, and each HIVE tips 30 degrees about a pivot
  * axis parallel to X, so every tag has two poses: its CELL raised or lowered.
@@ -18,6 +18,8 @@ public final class HiveTagMap {
     /** Which CELL of one HIVE is raised. FAR = the CELL on the side opposite the audience. */
     public enum HiveState { FAR_UP, AUDIENCE_UP }
 
+    /** Field centre in Pedro's frame (144 in field); the HIVE structure sits here (manual 9.6). */
+    public static final double FIELD_CENTER_IN = 72.0;
     /** Pivot axis height above the TILES (manual 9.6.1). */
     public static final double PIVOT_HEIGHT_IN = 43.95;
     /** Red HIVE centre to blue HIVE centre, along X (manual Fig 9-10). */
@@ -88,7 +90,7 @@ public final class HiveTagMap {
         if (!isHiveTag(id)) return null;
         int index = (id - 30) % 4;
         boolean far = isFarCellTag(id);
-        double hiveX = (isRedTag(id) ? -1 : 1) * HIVE_CENTER_SPACING_IN / 2.0;
+        double hiveX = FIELD_CENTER_IN + (isRedTag(id) ? -1 : 1) * HIVE_CENTER_SPACING_IN / 2.0;
         double side = far ? 1 : -1;
 
         // Fig 9-17 (top view): far CELLS read 33 32 31 30 / 45 44 43 42 left to right,
@@ -102,7 +104,7 @@ public final class HiveTagMap {
         double[] upYz = rotate(side, 0, angle);
 
         return new TagPose(id,
-                new double[] {x, yz[0], PIVOT_HEIGHT_IN + yz[1]},
+                new double[] {x, FIELD_CENTER_IN + yz[0], PIVOT_HEIGHT_IN + yz[1]},
                 new double[] {0, normalYz[0], normalYz[1]},
                 new double[] {0, upYz[0], upYz[1]});
     }

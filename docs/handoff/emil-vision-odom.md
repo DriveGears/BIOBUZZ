@@ -15,7 +15,7 @@ shoot-on-the-move on top. Order agreed with Emil: finish odometry + vision fusio
 - `docs/decisions/0003-own-vision-localization.md` (Proposed): own localization, not Limelight MegaTag —
   no `.fmap` exists for the tipping HIVEs, camera's map is from an old game, MegaTag can't handle a turret camera.
 - `HiveTagMap` + `HiveTagMapTest` (8 tests): field poses of tags 30–45 for both tip states, from manual TU13
-  §9.6/9.9 (pages 69–77). Field-centre frame (+X blue, +Y away from audience, +Z up). Not used by code yet —
+  §9.6/9.9 (pages 69–77). Pedro field frame ((0,0) audience/red corner, +X blue, +Y far wall, +Z up). Not used by code yet —
   builds only. Raised-CELL tag height robot-checked: `20261217_135620_teleop`, cluster 30, 469 frames,
   height from 13 in tag spacing + ty = **48.2 in** vs table 48.5 (vs old constant 50.9). Distance from this method
   48.5 in vs `vis_dist_raw_in` 47.2 → camera height 15 in / pitch 35° look right.
@@ -40,8 +40,8 @@ Then: Pedro-frame conversion of HiveTagMap → tag angles → robot pose (pure m
 
 ## Open questions / blockers
 - **Field frame (confirmed by Emil 12-17):** Pedro (0,0) = corner of AUDIENCE wall and RED wall, +x toward the blue
-  wall, +y toward the far wall, heading 0 = facing +x (blue), +90 = facing +y. Same axes as `HiveTagMap`, so
-  **Pedro = HiveTagMap + (72, 72)**. Hive pivots at about (59.25, 72) red and (84.75, 72) blue.
+  wall, +y toward the far wall, heading 0 = facing +x (blue), +90 = facing +y. `HiveTagMap` now uses this frame directly
+  (since 12-17). Hive pivots at about (59.25, 72) red and (84.75, 72) blue.
 - **Odometry frame vs field:** `FUSION_SEED field=(120.4, -4.3)` in `135620` and odometry y down to -50 in `142416`
   are explained by Emil's test setup: robot started mid-field with the gyro not zeroed, while `OdometryConfig`
   assumes (56, 8, 0°). In `135620` cluster 30 landed consistently at (107.3, 6.5) (41 slow frames, spread ~1.5 in),

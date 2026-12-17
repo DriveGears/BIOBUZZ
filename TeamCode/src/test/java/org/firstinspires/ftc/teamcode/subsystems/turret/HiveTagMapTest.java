@@ -40,9 +40,9 @@ public class HiveTagMapTest {
         assertTrue(x(45) < x(44) && x(44) < x(43) && x(43) < x(42));
         assertTrue(x(34) < x(35) && x(35) < x(36) && x(36) < x(37));
         assertTrue(x(38) < x(39) && x(39) < x(40) && x(40) < x(41));
-        // Red is left of blue from the audience, far CELLS are away from the audience.
-        assertTrue(x(30) < 0 && x(42) > 0);
-        assertTrue(y(30) > 0 && y(34) < 0);
+        // Pedro frame: red is toward x = 0, far CELLS toward y = 144, HIVE centred at (72, 72).
+        assertTrue(x(30) < 72 && x(42) > 72);
+        assertTrue(y(30) > 72 && y(34) < 72);
     }
 
     @Test
@@ -91,12 +91,22 @@ public class HiveTagMapTest {
     }
 
     @Test
+    public void hiveIsCentredOnThePedroField() {
+        double redPivotX = (x(30) + x(33)) / 2;
+        double bluePivotX = (x(42) + x(45)) / 2;
+        assertEquals(72.0, (redPivotX + bluePivotX) / 2, EPS);
+        double farY = HiveTagMap.tagPose(31, HiveState.FAR_UP).position[1];
+        double audienceY = HiveTagMap.tagPose(35, HiveState.AUDIENCE_UP).position[1];
+        assertEquals(72.0, (farY + audienceY) / 2, EPS);
+    }
+
+    @Test
     public void redAndBlueAreMirrorImagesInX() {
         for (HiveState state : HiveState.values()) {
             for (int i = 0; i < 4; i++) {
                 double[] red = HiveTagMap.tagPose(30 + i, state).position;
                 double[] blue = HiveTagMap.tagPose(42 + 3 - i, state).position;
-                assertEquals(-red[0], blue[0], EPS);
+                assertEquals(144.0 - red[0], blue[0], EPS);
                 assertEquals(red[1], blue[1], EPS);
                 assertEquals(red[2], blue[2], EPS);
             }
@@ -112,7 +122,8 @@ public class HiveTagMapTest {
     }
 
     private static double pivotDistance(TagPose pose) {
-        return Math.hypot(pose.position[1], pose.position[2] - HiveTagMap.PIVOT_HEIGHT_IN);
+        return Math.hypot(pose.position[1] - HiveTagMap.FIELD_CENTER_IN,
+                pose.position[2] - HiveTagMap.PIVOT_HEIGHT_IN);
     }
 
     private static double distance(double[] a, double[] b) {
