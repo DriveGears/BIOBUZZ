@@ -18,6 +18,8 @@ public final class TurretConfigSnapshot {
         m.put("turret.FUSE_GATE_SIGMA", String.valueOf(FUSE_GATE_SIGMA));
         m.put("turret.FUSE_RESEED_FRAMES", String.valueOf(FUSE_RESEED_FRAMES));
         m.put("turret.FUSE_MAX_TURN_RATE_DEG_PER_SEC", String.valueOf(FUSE_MAX_TURN_RATE_DEG_PER_SEC));
+        m.put("turret.VISION_POSE_FUSION_ENABLED", String.valueOf(VISION_POSE_FUSION_ENABLED));
+        m.put("turret.FUSE_TRUST_SIGMA_IN", String.valueOf(FUSE_TRUST_SIGMA_IN));
         m.put("turret.MIN_TURRET_TICKS", String.valueOf(MIN_TURRET_TICKS));
         m.put("turret.MAX_TURRET_TICKS", String.valueOf(MAX_TURRET_TICKS));
         m.put("turret.AIM_ANGLE_SCALE", String.valueOf(AIM_ANGLE_SCALE));

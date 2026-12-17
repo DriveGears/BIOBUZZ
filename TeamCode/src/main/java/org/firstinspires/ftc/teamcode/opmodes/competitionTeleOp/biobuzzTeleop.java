@@ -454,7 +454,7 @@ public abstract class biobuzzTeleop extends LinearOpMode {
         field.setStroke("#888888");
         field.strokeLine(59.25 - c, 58 - c, 59.25 - c, 86 - c);
         field.strokeLine(84.75 - c, 58 - c, 84.75 - c, 86 - c);
-        double[] odo = turret.getOdometryPose();
+        double[] odo = turret.getRawOdometryPose();   // raw Pinpoint; fused is drawn separately
         if (odo != null && Double.isFinite(odo[0])) {
             double x = odo[0] - c, y = odo[1] - c, h = odo[2];
             field.setStroke("#ffffff");

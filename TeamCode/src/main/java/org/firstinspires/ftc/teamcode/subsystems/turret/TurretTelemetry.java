@@ -184,8 +184,14 @@ public final class TurretTelemetry {
         // Kalman filter, shadow mode: fused = odometry + bias.
         PoseFusionFilter pf = t.getPoseFilter();
         r.put("fuse_seeded", pf.isSeeded());
-        r.put("fuse_x_in", pf.fusedX(p.odometry.getFieldXIn()));
-        r.put("fuse_y_in", pf.fusedY(p.odometry.getFieldYIn()));
+        r.put("fuse_x_in", pf.fusedX(p.odometry.getRawFieldXIn()));
+        r.put("fuse_y_in", pf.fusedY(p.odometry.getRawFieldYIn()));
+        // odo_x_in/odo_y_in above are CORRECTED (what aiming uses); these are raw Pinpoint.
+        r.put("odo_raw_x_in", p.odometry.getRawFieldXIn());
+        r.put("odo_raw_y_in", p.odometry.getRawFieldYIn());
+        r.put("fuse_applied", t.isPoseFusionApplied());
+        r.put("fuse_corr_x_in", p.odometry.getCorrectionXIn());
+        r.put("fuse_corr_y_in", p.odometry.getCorrectionYIn());
         r.put("fuse_bias_x_in", pf.getBiasX());
         r.put("fuse_bias_y_in", pf.getBiasY());
         r.put("fuse_sigma_in", pf.getSigmaIn());

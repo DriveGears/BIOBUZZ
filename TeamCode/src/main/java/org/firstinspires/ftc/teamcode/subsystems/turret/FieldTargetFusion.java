@@ -235,6 +235,21 @@ public final class FieldTargetFusion {
     }
 
     public boolean isValid() { return valid; }
+    /**
+     * The odometry frame moved by (dx, dy) (vision correction applied): move the saved field
+     * point with it so the robot-to-target vector, and so the aim, doesn't jump.
+     */
+    public void shiftBy(double dx, double dy) {
+        if (valid) {
+            x += dx;
+            y += dy;
+        }
+        if (Double.isFinite(pendingX)) {
+            pendingX += dx;
+            pendingY += dy;
+        }
+    }
+
     public double getX() { return x; }
     public double getY() { return y; }
     public int getFrames() { return frames; }

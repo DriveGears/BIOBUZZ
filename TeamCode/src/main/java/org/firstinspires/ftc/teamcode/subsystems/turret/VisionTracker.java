@@ -334,7 +334,7 @@ public final class VisionTracker {
     private void updateVisionPose(List<LLResultTypes.FiducialResult> tags,
                                   double captureTimeMs, double ticksAtCapture) {
         if (tags == null || tags.isEmpty() || !p.odometry.isPoseValid()) return;
-        double[] odo = p.odometry.poseAt(captureTimeMs);
+        double[] odo = p.odometry.rawPoseAt(captureTimeMs);   // raw: the filter must not see its own output
         if (odo == null) return;
         int n = 0;
         for (LLResultTypes.FiducialResult tag : tags) {
