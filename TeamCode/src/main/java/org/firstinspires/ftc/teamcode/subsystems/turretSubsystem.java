@@ -226,8 +226,11 @@ public class turretSubsystem {
     /**
      * Apply the filter: turret code uses odometry + vision correction instead of raw odometry,
      * once the filter is trustworthy. Rollback: set false (FTC Dashboard works mid-run).
+     * OFF since 2026-12-17: far-CELL tags (34-41, seen under the HIVE) disagree with the near
+     * ones by ~28 in, and a wrong turret zero rotates every camera direction. Turn on only for
+     * tests after those are fixed (docs/handoff/emil-vision-odom.md).
      */
-    public static boolean VISION_POSE_FUSION_ENABLED = true;
+    public static boolean VISION_POSE_FUSION_ENABLED = false;
     /** Trustworthy = seeded and uncertainty below this (in). Stays applied after that. */
     public static double FUSE_TRUST_SIGMA_IN = 4.0;
     public static double VELOCITY_PREDICTION_LOOKAHEAD_MS = 80.0;
