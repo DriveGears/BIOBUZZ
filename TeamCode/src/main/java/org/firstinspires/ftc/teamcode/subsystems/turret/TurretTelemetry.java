@@ -159,7 +159,7 @@ public final class TurretTelemetry {
                 ? p.fusion.getBearingDeg() : p.vision.getLastRobotBearingDeg());
         r.put("vision_bearing_deg", p.vision.getLastRobotBearingDeg());
         r.put("odo_tracking", p.tracking.isOdometryTrackingActive());
-        // Per-tag camera-space poses (logging only, decision 0003); keep these last.
-        p.vision.getTagPoseLog().logTo(r);
+        // Per-tag angles (logging only, decision 0003); keep these last.
+        p.vision.getTagAngleLog().logTo(r);
     }
 }
