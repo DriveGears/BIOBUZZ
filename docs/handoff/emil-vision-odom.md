@@ -45,8 +45,8 @@ Fusion step 1 — vision pose on the robot, **logging only**:
 - **Start pose:** `OdometryConfig` assumes (56, 8, 0°); Emil starts in the (0,0) corner (centre (9, 8)). Fusion will
   fix this automatically, or change `OdometryConfig` (protected, autos use it → lead).
 - Tell the lead (nikitaartsim) about decision 0003 and the practice-field HIVE layout (autos may assume the manual).
-- GitHub issues are **disabled** on the repo; the flywheel issue couldn't be filed (text was: feed #8 in `142416`
-  dipped to 2357 RPM, 0.67 s recovery; `shot_ready` 1 of 8 feeds). Ask the lead to enable issues.
+- Flywheel: Emil wants it only noted, no issue (GitHub issues are disabled on the repo anyway). Evidence: feed #8
+  in `142416` dipped to 2357 RPM, 0.67 s recovery; `shot_ready` 1 of 8 feeds. Ideas below.
 - `FAULT_BAD_READ` from the Pinpoint ×2 in `125449` and `134706`.
 - Emil skipped the ODO CALIBRATION test (thinks it won't help); `YAW_SCALAR` and ticks/mm are still factory values.
 
