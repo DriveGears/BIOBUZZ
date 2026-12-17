@@ -16,7 +16,7 @@ public class HiveTagMapTest {
     @Test
     public void onlyHiveTagsHavePoses() {
         for (int id = 25; id <= 50; id++) {
-            TagPose pose = HiveTagMap.tagPose(id, HiveState.FAR_UP);
+            TagPose pose = HiveTagMap.tagPose(id, HiveState.NEAR_UP);
             if (id >= 30 && id <= 45) assertNotNull("id " + id, pose);
             else assertNull("id " + id, pose);
         }
@@ -34,15 +34,15 @@ public class HiveTagMapTest {
     }
 
     @Test
-    public void tagIdOrderMatchesFigure917() {
-        // Far CELLS: IDs decrease left to right (+X). Audience CELLS: IDs increase.
-        assertTrue(x(33) < x(32) && x(32) < x(31) && x(31) < x(30));
-        assertTrue(x(45) < x(44) && x(44) < x(43) && x(43) < x(42));
-        assertTrue(x(34) < x(35) && x(35) < x(36) && x(36) < x(37));
-        assertTrue(x(38) < x(39) && x(39) < x(40) && x(40) < x(41));
-        // Pedro frame: red is toward x = 0, far CELLS toward y = 144, HIVE centred at (72, 72).
+    public void tagIdOrderMatchesPracticeField() {
+        // Near CELLS (checked 12-17): IDs increase in +X. Far CELLS: IDs increase in -X.
+        assertTrue(x(30) < x(31) && x(31) < x(32) && x(32) < x(33));
+        assertTrue(x(42) < x(43) && x(43) < x(44) && x(44) < x(45));
+        assertTrue(x(37) < x(36) && x(36) < x(35) && x(35) < x(34));
+        assertTrue(x(41) < x(40) && x(40) < x(39) && x(39) < x(38));
+        // Pedro frame: red toward x = 0; 30-33 / 42-45 on the near (y < 72) CELLS.
         assertTrue(x(30) < 72 && x(42) > 72);
-        assertTrue(y(30) > 72 && y(34) < 72);
+        assertTrue(y(30) < 72 && y(42) < 72 && y(34) > 72 && y(38) > 72);
     }
 
     @Test
@@ -54,12 +54,12 @@ public class HiveTagMapTest {
 
     @Test
     public void raisedCellIsHigherAndTippingIsRigid() {
-        TagPose farUp = HiveTagMap.tagPose(31, HiveState.FAR_UP);
-        TagPose farDown = HiveTagMap.tagPose(31, HiveState.AUDIENCE_UP);
-        assertTrue(farUp.position[2] > farDown.position[2]);
+        TagPose raised = HiveTagMap.tagPose(31, HiveState.NEAR_UP);
+        TagPose lowered = HiveTagMap.tagPose(31, HiveState.FAR_UP);
+        assertTrue(raised.position[2] > lowered.position[2]);
         // Tipping only rotates about the pivot: distance to the pivot axis never changes.
-        assertEquals(pivotDistance(farUp), pivotDistance(farDown), EPS);
-        assertEquals(farUp.position[0], farDown.position[0], EPS);
+        assertEquals(pivotDistance(raised), pivotDistance(lowered), EPS);
+        assertEquals(raised.position[0], lowered.position[0], EPS);
     }
 
     @Test
@@ -95,9 +95,9 @@ public class HiveTagMapTest {
         double redPivotX = (x(30) + x(33)) / 2;
         double bluePivotX = (x(42) + x(45)) / 2;
         assertEquals(72.0, (redPivotX + bluePivotX) / 2, EPS);
-        double farY = HiveTagMap.tagPose(31, HiveState.FAR_UP).position[1];
-        double audienceY = HiveTagMap.tagPose(35, HiveState.AUDIENCE_UP).position[1];
-        assertEquals(72.0, (farY + audienceY) / 2, EPS);
+        double nearRaisedY = HiveTagMap.tagPose(31, HiveState.NEAR_UP).position[1];
+        double farRaisedY = HiveTagMap.tagPose(35, HiveState.FAR_UP).position[1];
+        assertEquals(72.0, (nearRaisedY + farRaisedY) / 2, EPS);
     }
 
     @Test
@@ -114,11 +114,11 @@ public class HiveTagMapTest {
     }
 
     private static double x(int id) {
-        return HiveTagMap.tagPose(id, HiveState.FAR_UP).position[0];
+        return HiveTagMap.tagPose(id, HiveState.NEAR_UP).position[0];
     }
 
     private static double y(int id) {
-        return HiveTagMap.tagPose(id, HiveState.FAR_UP).position[1];
+        return HiveTagMap.tagPose(id, HiveState.NEAR_UP).position[1];
     }
 
     private static double pivotDistance(TagPose pose) {

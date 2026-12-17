@@ -11,12 +11,20 @@ package org.firstinspires.ftc.teamcode.subsystems.turret;
  *
  * The tags are on the underside of each CELL, and each HIVE tips 30 degrees about a pivot
  * axis parallel to X, so every tag has two poses: its CELL raised or lowered.
+ *
+ * LAYOUT = OUR PRACTICE FIELD, not manual Fig 9-17: there each HIVE stands turned 180 degrees.
+ * Near the start wall (y < 72): red 30-33 and blue 42-45, IDs increasing in +X. Far wall
+ * (y > 72): red 34-37 and blue 38-41, IDs increasing in -X. Checked 2026-12-17 in
+ * 20261217_150201_teleop (red 30-33 near CELL: camera range vs odometry +5 in over 378 frames;
+ * tag 33 right of 30 in 526/526 frames) and by Emil (42-45 on the near blue CELL). The far
+ * CELLS' order follows from the 180 degree turn and is not yet checked. Re-check on a
+ * competition field.
  */
 public final class HiveTagMap {
     private HiveTagMap() { }
 
-    /** Which CELL of one HIVE is raised. FAR = the CELL on the side opposite the audience. */
-    public enum HiveState { FAR_UP, AUDIENCE_UP }
+    /** Which CELL of one HIVE is raised. NEAR = the CELL on the y < 72 side, FAR = y > 72. */
+    public enum HiveState { NEAR_UP, FAR_UP }
 
     /** Field centre in Pedro's frame (144 in field); the HIVE structure sits here (manual 9.6). */
     public static final double FIELD_CENTER_IN = 72.0;
@@ -80,9 +88,9 @@ public final class HiveTagMap {
         return id >= 30 && id <= 37;
     }
 
-    /** CELLS opposite the audience carry 30-33 (red) and 42-45 (blue). */
+    /** Our practice field: the y > 72 CELLS carry 34-37 (red) and 38-41 (blue). */
     public static boolean isFarCellTag(int id) {
-        return (id >= 30 && id <= 33) || (id >= 42 && id <= 45);
+        return id >= 34 && id <= 41;
     }
 
     /** The tag's pose with its HIVE in {@code state}, or null if {@code id} is not a HIVE tag. */
@@ -93,8 +101,8 @@ public final class HiveTagMap {
         double hiveX = FIELD_CENTER_IN + (isRedTag(id) ? -1 : 1) * HIVE_CENTER_SPACING_IN / 2.0;
         double side = far ? 1 : -1;
 
-        // Fig 9-17 (top view): far CELLS read 33 32 31 30 / 45 44 43 42 left to right,
-        // audience CELLS read 34 35 36 37 / 38 39 40 41, so ID order runs opposite in X.
+        // Practice field: near CELLS run 30->33 / 42->45 in +X, far CELLS run in -X
+        // (each HIVE turned 180 degrees from manual Fig 9-17).
         double x = hiveX + (far ? -1 : 1) * TAG_OFFSETS_IN[index];
 
         // Level HIVE, relative to the pivot: then tip it about the X axis.

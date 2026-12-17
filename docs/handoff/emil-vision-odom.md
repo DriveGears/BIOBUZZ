@@ -6,6 +6,16 @@ Correct Pinpoint odometry with our own Limelight-based localization (decision 00
 shoot-on-the-move on top. Order agreed with Emil: finish odometry + vision fusion BEFORE SOTM.
 
 ## Done (with evidence)
+- **Vision vs odometry comparison (offline, laptop script, no robot code):** `20261217_150201_teleop`, start in the
+  (0,0) corner facing blue (robot 18 in long × 16 wide → centre (9, 8)). After correcting a constant **−96° turret
+  zero offset** (driver pressed gamepad1 START = `TURRET_ZERO` at 17.96 s with the turret turned; before that the
+  encoder still read 195 ticks from the previous OpMode), vision and odometry agree to **6.6 in median** (p10 4.1,
+  p90 14.1; standing still 6.8), systematic offset (+0.2, −4.9) in. The script independently picked "near red CELL
+  raised" in 378/378 frames = what Emil saw. Script was in the session scratchpad (not saved); method: per tag,
+  ray from tx/ty + 35° pitch hits the tag height → range; bearing = turret + atan2; field angle = heading − bearing.
+- **`HiveTagMap` = our practice field** (each HIVE turned 180° vs manual Fig 9-17): 30→33 and 42→45 on the near
+  (y < 72) CELLS increasing in +x; 34–37 / 38–41 on the far CELLS increasing in −x. Tip states now `NEAR_UP` /
+  `FAR_UP` by field side. Checked: red near CELL (range +5 in, 33 right of 30 in 526/526 frames), Emil: 42–45 near.
 - **`6c21205` (behaviour change): tag height 50.9 → 48.2 in + RPM table distances 40/60/80 → 36.45/54.95/73.44**
   (remapped through the ty→distance formula so each physical spot keeps its RPM). Robot-tested:
   `20261217_142416_teleop` — 8 feeds at 45–77 in, RPM 2975/3000 as intended, still+visible aim |err| median 1.7°
@@ -27,7 +37,13 @@ shoot-on-the-move on top. Order agreed with Emil: finish odometry + vision fusio
   live vision directly (`visionTargetTicks`), odometry prediction only on dropout.
 
 ## Next step (exact)
-ODO CALIBRATION test (OpMode "ODO CALIBRATION", already on the robot, no upload needed; procedure in
+**Turret zero first:** every vision/fusion run needs the turret centred at INIT and START (gamepad1) never pressed
+while it's turned — a wrong zero rotates every camera direction (−96° in `150201`). Consider asking the lead about
+an absolute turret reference (it also breaks odometry aim while driving / SOTM).
+Then: find the ~5 in y offset (tape: one CELL's tag-centre position, or the 14.3 in tag-from-pivot estimate), and
+put the vision-pose math into Java + unit tests, logging-only, drawn on the dashboard field.
+
+Older plan (Emil skipped it 12-17): ODO CALIBRATION test (OpMode "ODO CALIBRATION", already on the robot, no upload needed; procedure in
 `tools/ODOMETRY_CALIBRATION.md`). Robot on start marks (56, 8, 0°); write down which way the robot's front
 points on the field. Y = next test, A = start, B = end. Do: STRAIGHT_FWD ×2 (96 in tape), SPIN_CCW 5 turns,
 LOOP_RETURN ×2 (match-like 30 s loop, back exactly on the start mark). Then "get the logs" and
