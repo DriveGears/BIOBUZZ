@@ -56,6 +56,12 @@ public class shooterSubsystem {
     public static final double FEED_RECOVERY_MIN_ERROR_RPM = 75.0;
     /** Hysteresis prevents fast recovery from switching off until the wheel is nearly back. */
     public static final double FEED_RECOVERY_EXIT_ERROR_RPM = 30.0;
+    /**
+     * Also use fast recovery for the last part of a spin-up, not only after a shot. Without it
+     * the wheel reached 100 RPM short in ~3.0 s, then crept ~1 s more to ready (2026-12-18 logs).
+     * false = old behaviour.
+     */
+    public static final boolean SPIN_UP_RECOVERY_BOOST = true;
 
     /** Maximum allowed request and how quickly the commanded RPM may change. */
     public static final double MAX_RPM = 3700.0;
@@ -229,7 +235,7 @@ public class shooterSubsystem {
         // immediately for that event, then keep doing so after the transfer stops
         // until RPM is nearly restored. Normal holding remains filtered.
         if (!fastRecoveryActive
-                && transferFeeding
+                && (transferFeeding || SPIN_UP_RECOVERY_BOOST)
                 && commandAtRequestedSpeed
                 && rawErrorRpm >= FEED_RECOVERY_MIN_ERROR_RPM) {
             fastRecoveryActive = true;
@@ -399,6 +405,7 @@ public class shooterSubsystem {
         config.put("shooter.recovery_full_error_rpm", String.valueOf(FEED_RECOVERY_FULL_ERROR_RPM));
         config.put("shooter.recovery_entry_error_rpm", String.valueOf(FEED_RECOVERY_MIN_ERROR_RPM));
         config.put("shooter.recovery_exit_error_rpm", String.valueOf(FEED_RECOVERY_EXIT_ERROR_RPM));
+        config.put("shooter.spin_up_recovery_boost", String.valueOf(SPIN_UP_RECOVERY_BOOST));
         config.put("shooter.ready_tolerance_rpm", String.valueOf(READY_TOLERANCE_RPM));
         config.put("shooter.ready_raw_tolerance_rpm", String.valueOf(READY_RAW_TOLERANCE_RPM));
         config.put("shooter.ready_stable_seconds", String.valueOf(READY_STABLE_SECONDS));
