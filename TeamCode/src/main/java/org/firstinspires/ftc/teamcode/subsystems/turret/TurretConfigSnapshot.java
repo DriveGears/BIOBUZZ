@@ -12,6 +12,14 @@ public final class TurretConfigSnapshot {
         m.put("turret.TUNE_VERSION", TUNE_VERSION);
         m.put("turret.APRILTAG_PIPELINE", String.valueOf(APRILTAG_PIPELINE));
         m.put("turret.TICKS_PER_DEGREE", String.valueOf(TICKS_PER_DEGREE));
+        m.put("turret.FUSE_VISION_SIGMA_IN", String.valueOf(FUSE_VISION_SIGMA_IN));
+        m.put("turret.FUSE_ODO_DRIFT_PER_IN", String.valueOf(FUSE_ODO_DRIFT_PER_IN));
+        m.put("turret.FUSE_ODO_DRIFT_IN_PER_SEC", String.valueOf(FUSE_ODO_DRIFT_IN_PER_SEC));
+        m.put("turret.FUSE_GATE_SIGMA", String.valueOf(FUSE_GATE_SIGMA));
+        m.put("turret.FUSE_RESEED_FRAMES", String.valueOf(FUSE_RESEED_FRAMES));
+        m.put("turret.FUSE_MAX_TURN_RATE_DEG_PER_SEC", String.valueOf(FUSE_MAX_TURN_RATE_DEG_PER_SEC));
+        m.put("turret.VISION_POSE_FUSION_ENABLED", String.valueOf(VISION_POSE_FUSION_ENABLED));
+        m.put("turret.FUSE_TRUST_SIGMA_IN", String.valueOf(FUSE_TRUST_SIGMA_IN));
         m.put("turret.MIN_TURRET_TICKS", String.valueOf(MIN_TURRET_TICKS));
         m.put("turret.MAX_TURRET_TICKS", String.valueOf(MAX_TURRET_TICKS));
         m.put("turret.AIM_ANGLE_SCALE", String.valueOf(AIM_ANGLE_SCALE));

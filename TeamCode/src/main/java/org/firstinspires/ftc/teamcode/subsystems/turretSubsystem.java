@@ -24,6 +24,8 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.TurretIndicator;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConfigSnapshot;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretMotorControl;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretParts;
+import org.firstinspires.ftc.teamcode.subsystems.turret.PoseFusionFilter;
+import org.firstinspires.ftc.teamcode.subsystems.turret.VisionPoseEstimator;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretTelemetry;
 import org.firstinspires.ftc.teamcode.subsystems.turret.VisionTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretMath;
@@ -102,7 +104,7 @@ public class turretSubsystem {
      * 30-degree HIVE tag-plane angle.
      */
     public static double CAMERA_HEIGHT_IN = 15.0;
-    public static double DEFAULT_TAG_HEIGHT_IN = 50.9;
+    public static double DEFAULT_TAG_HEIGHT_IN = 48.2; // measured 12-17 (20261217_135620, 469 frames); was 50.9
     public static double CAMERA_UP_ANGLE_DEG = 35;
     /**
      * True when the Limelight is rolled 180 degrees around its optical axis.
@@ -208,6 +210,29 @@ public class turretSubsystem {
      * Capture latency is already removed by capture-time pose/encoder history.
      */
     public static boolean VELOCITY_PREDICTION_ENABLED = true;
+    // Vision + odometry Kalman filter (decision 0004). SHADOW MODE: computed and logged only.
+    /** Vision position error, 1 sigma, in. Lower = trust vision more. */
+    public static double FUSE_VISION_SIGMA_IN = 3.0;
+    /** Odometry drift per inch driven (in/in). Higher = trust odometry less. */
+    public static double FUSE_ODO_DRIFT_PER_IN = 0.05;
+    /** Odometry drift with time alone (in/s). */
+    public static double FUSE_ODO_DRIFT_IN_PER_SEC = 0.2;
+    /** Hold back a vision pose more than this many sigmas away. */
+    public static double FUSE_GATE_SIGMA = 4.0;
+    /** Re-seed after this many held-back poses in a row that agree. */
+    public static int FUSE_RESEED_FRAMES = 10;
+    /** Ignore vision while turning faster than this (deg/s). */
+    public static double FUSE_MAX_TURN_RATE_DEG_PER_SEC = 150.0;
+    /**
+     * Apply the filter: turret code uses odometry + vision correction instead of raw odometry,
+     * once the filter is trustworthy. Rollback: set false (FTC Dashboard works mid-run).
+     * OFF since 2026-12-17: far-CELL tags (34-41, seen under the HIVE) disagree with the near
+     * ones by ~28 in, and a wrong turret zero rotates every camera direction. Turn on only for
+     * tests after those are fixed (docs/handoff/emil-vision-odom.md).
+     */
+    public static boolean VISION_POSE_FUSION_ENABLED = false;
+    /** Trustworthy = seeded and uncertainty below this (in). Stays applied after that. */
+    public static double FUSE_TRUST_SIGMA_IN = 4.0;
     public static double VELOCITY_PREDICTION_LOOKAHEAD_MS = 80.0;
     public static double VELOCITY_PREDICTION_MAX_LEAD_DEG = 6.0;
     public static final double FUSION_RATE_FILTER_ALPHA = 0.65;
@@ -435,6 +460,7 @@ public class turretSubsystem {
         }
         encoderHistory.save(nowMs, currentTicks);
         vision.update(nowMs, currentTicks);
+        updatePoseFilter(nowMs);
         fusion.updatePrediction();
         tracking.update(nowMs, hardLimitFault, autoAimEnabled);
         long t2 = System.nanoTime();
@@ -546,6 +572,70 @@ public class turretSubsystem {
     public int getLandmarkLinkCount() { return landmarks.getLinkCount(); }
     public double getPredictionLeadDeg() { return fusion.getPredictionLeadDeg(); }
     public double getTargetBearingRateDegPerSec() { return fusion.getRateDps(); }
+    private final PoseFusionFilter poseFilter = new PoseFusionFilter();
+    private final PoseFusionFilter.Params poseFilterParams = new PoseFusionFilter.Params();
+
+    /** Shadow mode: the fused pose is logged; nothing steers from it yet. */
+    private void updatePoseFilter(double nowMs) {
+        PoseFusionFilter.Params p = poseFilterParams;
+        p.visionSigmaIn = FUSE_VISION_SIGMA_IN;
+        p.odoDriftPerIn = FUSE_ODO_DRIFT_PER_IN;
+        p.odoDriftInPerSec = FUSE_ODO_DRIFT_IN_PER_SEC;
+        p.gateSigma = FUSE_GATE_SIGMA;
+        p.reseedFrames = FUSE_RESEED_FRAMES;
+        p.maxTurnRateDegPerSec = FUSE_MAX_TURN_RATE_DEG_PER_SEC;
+        if (!odometry.isPoseValid()) return;
+        poseFilter.predict(odometry.getRawFieldXIn(), odometry.getRawFieldYIn(), nowMs, p);
+        VisionPoseEstimator.Result vp = vision.getVisionPose();
+        double[] vo = vision.getVisionPoseOdometry();
+        if (vp.valid && vo != null) {
+            int reseedsBefore = poseFilter.getReseeds();
+            poseFilter.update(vp.xIn, vp.yIn, vo[0], vo[1], vp.spreadIn,
+                    Math.toDegrees(odometry.getHeadingRateRadPerSec()), p);
+            if (poseFilter.getReseeds() != reseedsBefore) {
+                event(String.format(java.util.Locale.US, "POSE_FILTER_RESEED bias=(%.1f, %.1f)",
+                        poseFilter.getBiasX(), poseFilter.getBiasY()));
+            }
+        }
+        if (poseFilter.isSeeded()) vision.setReferenceBias(poseFilter.getBiasX(), poseFilter.getBiasY());
+        applyPoseCorrection();
+    }
+
+    private boolean fusionTrusted;
+
+    /** Replace odometry with the filter result for all turret code (raw stays for the filter). */
+    private void applyPoseCorrection() {
+        if (!fusionTrusted && poseFilter.isSeeded() && poseFilter.getSigmaIn() <= FUSE_TRUST_SIGMA_IN) {
+            fusionTrusted = true;
+            event(String.format(java.util.Locale.US, "POSE_FUSION_TRUSTED bias=(%.1f, %.1f) sigma=%.1f",
+                    poseFilter.getBiasX(), poseFilter.getBiasY(), poseFilter.getSigmaIn()));
+        }
+        boolean apply = VISION_POSE_FUSION_ENABLED && fusionTrusted;
+        double newX = apply ? poseFilter.getBiasX() : 0;
+        double newY = apply ? poseFilter.getBiasY() : 0;
+        double dx = newX - odometry.getCorrectionXIn();
+        double dy = newY - odometry.getCorrectionYIn();
+        if (dx == 0 && dy == 0) return;
+        odometry.setCorrection(newX, newY);
+        fusion.shiftBy(dx, dy);   // keep the saved hive point relative to the robot: no aim jump
+    }
+
+    public boolean isPoseFusionApplied() {
+        return odometry.getCorrectionXIn() != 0 || odometry.getCorrectionYIn() != 0;
+    }
+
+    /** Raw Pinpoint {x in, y in, heading rad}, never corrected. */
+    public double[] getRawOdometryPose() {
+        return new double[] {odometry.getRawFieldXIn(), odometry.getRawFieldYIn(),
+                odometry.getFieldHeadingRad()};
+    }
+
+    public PoseFusionFilter getPoseFilter() { return poseFilter; }
+
+    /** Corrected odometry {x in, y in, heading rad}, Pedro frame (= fused when applied). */
+    public double[] getOdometryPose() { return odometry.currentPose(); }
+    /** Vision robot pose from this loop's frame (logging/display only, decision 0004). */
+    public VisionPoseEstimator.Result getVisionPose() { return vision.getVisionPose(); }
     public double getFieldTargetXIn() { return fusion.isValid() ? fusion.getX() : Double.NaN; }
     public double getFieldTargetYIn() { return fusion.isValid() ? fusion.getY() : Double.NaN; }
     public boolean isTargetClamped() { return motor.isTargetClamped(); }

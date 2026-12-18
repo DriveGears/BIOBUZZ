@@ -24,7 +24,8 @@ public class shooterSubsystem {
      * between these points approximates the curve without adding another tuning model.
      */
     public static final double[] SHOT_DISTANCE_IN = {
-            40, 60, 80
+            // Was 40, 60, 80 with tag height 50.9; remapped for 48.2 so each spot keeps its RPM.
+            36.45, 54.95, 73.44
     };
     public static final double[]
             SHOT_RPM = {

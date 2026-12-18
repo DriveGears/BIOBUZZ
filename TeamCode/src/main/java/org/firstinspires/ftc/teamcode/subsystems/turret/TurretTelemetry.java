@@ -15,6 +15,11 @@ public final class TurretTelemetry {
 
     private TurretTelemetry() { }
 
+    /** 1 = near CELL raised, 0 = far CELL raised, -1 = not measured yet. */
+    private static int stateCode(HiveTagMap.HiveState s) {
+        return s == null ? -1 : (s == HiveTagMap.HiveState.NEAR_UP ? 1 : 0);
+    }
+
     public static void logTo(FlightRecorder r, turretSubsystem t, TurretParts p) {
         r.put("tur_loop", t.getLoopCount());
         r.put("tur_dt_ms", t.getLoopDtMs());
@@ -159,5 +164,41 @@ public final class TurretTelemetry {
                 ? p.fusion.getBearingDeg() : p.vision.getLastRobotBearingDeg());
         r.put("vision_bearing_deg", p.vision.getLastRobotBearingDeg());
         r.put("odo_tracking", p.tracking.isOdometryTrackingActive());
+        // Per-tag angles (logging only, decision 0004); keep these last.
+        p.vision.getTagAngleLog().logTo(r);
+        // Vision robot pose (logging only, decision 0004): only on loops with a new frame.
+        VisionPoseEstimator.Result vp = p.vision.getVisionPose();
+        double[] vo = p.vision.getVisionPoseOdometry();
+        r.put("vpose_valid", vp.valid);
+        r.put("vpose_x_in", vp.xIn);
+        r.put("vpose_y_in", vp.yIn);
+        r.put("vpose_err_in", vp.errorIn);
+        r.put("vpose_spread_in", vp.spreadIn);
+        r.put("vpose_tags", vp.tagsUsed);
+        r.put("vpose_near_up", vp.valid ? (vp.state == HiveTagMap.HiveState.NEAR_UP ? 1 : 0) : -1);
+        r.put("vpose_odo_x_in", vo == null ? Double.NaN : vo[0]);
+        r.put("vpose_odo_y_in", vo == null ? Double.NaN : vo[1]);
+        r.put("vpose_odo_heading_deg", vo == null ? Double.NaN : Math.toDegrees(vo[2]));
+        r.put("vpose_red_state", stateCode(p.vision.getRedHiveState()));
+        r.put("vpose_blue_state", stateCode(p.vision.getBlueHiveState()));
+        // Kalman filter, shadow mode: fused = odometry + bias.
+        PoseFusionFilter pf = t.getPoseFilter();
+        r.put("fuse_seeded", pf.isSeeded());
+        r.put("fuse_x_in", pf.fusedX(p.odometry.getRawFieldXIn()));
+        r.put("fuse_y_in", pf.fusedY(p.odometry.getRawFieldYIn()));
+        // odo_x_in/odo_y_in above are CORRECTED (what aiming uses); these are raw Pinpoint.
+        r.put("odo_raw_x_in", p.odometry.getRawFieldXIn());
+        r.put("odo_raw_y_in", p.odometry.getRawFieldYIn());
+        r.put("fuse_applied", t.isPoseFusionApplied());
+        r.put("fuse_corr_x_in", p.odometry.getCorrectionXIn());
+        r.put("fuse_corr_y_in", p.odometry.getCorrectionYIn());
+        r.put("fuse_bias_x_in", pf.getBiasX());
+        r.put("fuse_bias_y_in", pf.getBiasY());
+        r.put("fuse_sigma_in", pf.getSigmaIn());
+        r.put("fuse_innov_in", pf.getLastInnovationIn());
+        r.put("fuse_accepted_now", pf.wasAcceptedThisLoop());
+        r.put("fuse_accepted", pf.getAccepted());
+        r.put("fuse_rejected", pf.getRejected());
+        r.put("fuse_reseeds", pf.getReseeds());
     }
 }

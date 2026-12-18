@@ -166,7 +166,25 @@ public final class OdometryTracker {
     }
 
     /** Interpolated Pinpoint pose {x, y, heading} at a past time, or null if not covered. */
+    // Vision correction (decision 0004): corrected = raw Pinpoint pose + this. 0 unless the
+    // pose filter is applied (turretSubsystem.VISION_POSE_FUSION_ENABLED).
+    private double corrXIn, corrYIn;
+
+    public void setCorrection(double xIn, double yIn) {
+        corrXIn = xIn;
+        corrYIn = yIn;
+    }
+    public double getCorrectionXIn() { return corrXIn; }
+    public double getCorrectionYIn() { return corrYIn; }
+
+    /** Corrected pose at a past time (raw history + the current correction), or null. */
     public double[] poseAt(double timeMs) {
+        double[] raw = rawPoseAt(timeMs);
+        return raw == null ? null : new double[]{raw[0] + corrXIn, raw[1] + corrYIn, raw[2]};
+    }
+
+    /** RAW Pinpoint pose at a past time: the pose filter must only ever see raw odometry. */
+    public double[] rawPoseAt(double timeMs) {
         double[] prev = null;
         for (double[] s : poseHistory) {
             if (s[0] >= timeMs) {
@@ -196,11 +214,15 @@ public final class OdometryTracker {
 
     /** Current pose {x, y, headingRad}. */
     public double[] currentPose() {
-        return new double[]{fieldXIn, fieldYIn, fieldHeadingRad};
+        return new double[]{fieldXIn + corrXIn, fieldYIn + corrYIn, fieldHeadingRad};
     }
 
-    public double getFieldXIn() { return fieldXIn; }
-    public double getFieldYIn() { return fieldYIn; }
+    /** Corrected field position (what aiming uses). */
+    public double getFieldXIn() { return fieldXIn + corrXIn; }
+    public double getFieldYIn() { return fieldYIn + corrYIn; }
+    /** Raw Pinpoint position, never corrected. */
+    public double getRawFieldXIn() { return fieldXIn; }
+    public double getRawFieldYIn() { return fieldYIn; }
     public double getFieldHeadingRad() { return fieldHeadingRad; }
     public double getForwardVelocityInPerSec() { return forwardVelocityInPerSec; }
     public double getLeftVelocityInPerSec() { return leftVelocityInPerSec; }
