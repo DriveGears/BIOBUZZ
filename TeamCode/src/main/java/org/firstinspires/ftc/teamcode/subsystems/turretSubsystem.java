@@ -37,7 +37,7 @@ public class turretSubsystem {
     // ========================= VALUES TO CALIBRATE =========================
 
     /** Displayed by the test TeleOp so the deployed tuning profile is verifiable. */
-    public static final String TUNE_VERSION = "v34-no-stiction-in-deadband";
+    public static final String TUNE_VERSION = "v35-1tick-deadband";
 
     /** Limelight AprilTag pipeline number. */
     public static final int APRILTAG_PIPELINE = 1;
@@ -153,7 +153,8 @@ public class turretSubsystem {
     public static double VELOCITY_KD = 0.0030;
     /** Small breakaway assist for the rebuilt belt drive. */
     public static double STATIC_FRICTION_POWER = 0.025;
-    public static final double POSITION_TOLERANCE_TICKS = 2.0;
+    /** 1 tick (0.56 deg): the nearest encoder tick always counts as on target. Was 2 while the belt slipped. */
+    public static final double POSITION_TOLERANCE_TICKS = 1.0;
     public static final double MOTOR_VELOCITY_FILTER_ALPHA = 0.35;
     /**
      * If the turret cannot move near the target, stop driving it instead of
