@@ -18,7 +18,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Long rule files get skimmed and their rules get missed. Split before raising a budget.
-BUDGETS = {"CLAUDE.md": 110, os.path.join("docs", "claude", "CODE_MAP.md"): 400}
+BUDGETS = {"CLAUDE.md": 110, os.path.join("docs", "claude", "CODE_MAP.md"): 400,
+           os.path.join("docs", "claude", "LOG_COLUMNS.md"): 400}   # generated pages
 DEFAULT_DOC_BUDGET = 200          # docs/claude/*.md
 SKILL_BUDGET = 120                # .claude/skills/*/SKILL.md
 

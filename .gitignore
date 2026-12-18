@@ -80,7 +80,8 @@ lint/outputs/
 lint/tmp/
 # lint/reports/
 # BIOBUZZ: robot logs pulled to this laptop, and per-laptop deploy settings
-logs/
+/logs/
 tools/deploy/deploy.local.json
 __pycache__/
 docs/claude/CODE_MAP.md
+docs/claude/LOG_COLUMNS.md

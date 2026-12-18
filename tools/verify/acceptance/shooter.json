@@ -1,0 +1,17 @@
+{
+  "subsystem": "shooter",
+  "status": "draft",
+  "approved_by": "",
+  "_todo": "DRAFT, not real limits. Before approving: (1) confirm every column name with python3 -I tools/log_summary.py <run> --cols shoot_ (names now match shooterSubsystem: shoot_actual_rpm, shoot_target_rpm, shoot_at_speed, shoot_batt_v); (2) set tol/hold_s/limits from a good run in the tuning report; (3) set status to approved and approved_by to the lead, in a pull request.",
+  "criteria": [
+    {"id": "SHOOT-A1", "title": "Holds target speed once ready", "type": "track",
+     "column": "shoot_actual_rpm", "target": "shoot_target_rpm", "tol": 50, "hold_s": 2.0, "after": "shoot_at_speed"},
+    {"id": "SHOOT-A2", "title": "Never exceeds the speed cap", "type": "max",
+     "column": "shoot_actual_rpm", "value": 3700},
+    {"id": "SHOOT-A3", "title": "No exceptions or faults", "type": "no_event",
+     "tags": ["EXCEPTION", "FAULT"]},
+    {"id": "SHOOT-A4", "title": "Loop stays fast", "type": "loop_p95_ms", "value": 40},
+    {"id": "SHOOT-A5", "title": "Battery recorded and above brown-out level", "type": "min",
+     "column": "shoot_batt_v", "value": 11.5}
+  ]
+}

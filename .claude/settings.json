@@ -49,7 +49,13 @@
       "Bash(git grep:*)",
       "Bash(python3 -I tools/claude/code_map.py:*)",
       "Bash(python3 -I tools/log_summary.py --evidence:*)",
-      "Bash(bash tools/claude/export_for_review.sh:*)"
+      "Bash(bash tools/claude/export_for_review.sh:*)",
+      "Bash(python3 -I tools/lint/test_rules.py:*)",
+      "Bash(python3 -I tools/ci/check_conventions.py --verifying)",
+      "Bash(python3 -I tools/verify/proof.py:*)",
+      "Bash(python3 -I tools/logs/run_index.py:*)",
+      "Bash(python3 -I tools/logs/log_columns.py:*)",
+      "Bash(python3 -I tools/factory/sync.py:*)"
     ],
     "ask": [
       "Edit(**/teamcode/hardware/**)",
@@ -93,7 +99,14 @@
       "Write(**/*.gradle)",
       "Write(CLAUDE.md)",
       "Edit(tools/githooks/**)",
-      "Write(tools/githooks/**)"
+      "Write(tools/githooks/**)",
+      "Edit(tools/lint/**)",
+      "Write(tools/lint/**)",
+      "Edit(tools/verify/**)",
+      "Write(tools/verify/**)",
+      "Edit(tools/factory/**)",
+      "Write(tools/factory/**)",
+      "Edit(proofs/**)"
     ],
     "deny": [
       "Bash(git push origin master:*)",

@@ -67,6 +67,8 @@ BIOBUZZ tunes from data, not from memory or guesses. There are two telemetry cha
 
 ## Rules for how you work
 
+- What each log file must contain (manifest, columns, event tags): [LOG_SCHEMA.md](LOG_SCHEMA.md).
+  After pulling logs, `python3 -I tools/logs/run_index.py` builds the run index; find runs with `--find`.
 - **Before answering "how did it go?" or diagnosing a problem, get the logs.** Run
   `python3 tools/deploy/auto_deploy.py logs` (wireless; the deploy tool also saves new logs
   automatically on every upload). Find the right run with `python3 -I tools/log_summary.py --list` (time, OpMode, code version, warnings)
