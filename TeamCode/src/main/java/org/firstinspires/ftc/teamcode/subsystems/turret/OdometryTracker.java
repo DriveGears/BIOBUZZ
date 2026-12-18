@@ -166,7 +166,7 @@ public final class OdometryTracker {
     }
 
     /** Interpolated Pinpoint pose {x, y, heading} at a past time, or null if not covered. */
-    // Vision correction (decision 0003): corrected = raw Pinpoint pose + this. 0 unless the
+    // Vision correction (decision 0004): corrected = raw Pinpoint pose + this. 0 unless the
     // pose filter is applied (turretSubsystem.VISION_POSE_FUSION_ENABLED).
     private double corrXIn, corrYIn;
 

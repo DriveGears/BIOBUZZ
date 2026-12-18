@@ -16,8 +16,8 @@ When a lesson needs action, use the strongest form that fits:
 Rules for promoting:
 - A lesson seen **twice** gets promoted. Claude proposes it; checks, tests and rule files are
   protected, so the lead approves (normal pull request).
-- A new check must catch the real mistake. Show it failing on a deliberate bad example first,
-  then passing on the fix (see CODE_CONVENTIONS.md, machine-checked section).
+- A new check must catch the real mistake: it goes through the gate in [RULES.md](RULES.md),
+  with the real mistake as its `bad` fixture.
 - Never "fix" a lesson by weakening an existing check.
 
 ## When to add a line
@@ -42,6 +42,8 @@ Claude adds a line (in the same branch as the work) when:
 | 2026-12-15 | Process review: the hooks could be switched off locally, and non-Claude commits skipped the checks | Every layer needs a backstop at the next layer | gate blocks switch-offs; git pre-commit hook; CI verifies the settings (automatic) |
 | 2026-12-15 | New checks: first draft of the competition OpMode list included 4 commented-out autos | Generate pinned lists from the same parser the check uses, and run the check right away | Rule in this file |
 | 2026-12-15 | Convention checker missed OpModes with `(` in their name | Each new check must be tested on a deliberate bad example | Rule in this file + CODE_CONVENTIONS |
+| 2026-12-16 | Review: rules had no IDs, linted rules were still read as prose, bad examples weren't kept | Every rule gets an ID and state; fixtures live beside each rule | RULES.md + `tools/lint/test_rules.py` (automatic) |
+| 2026-12-16 | Review: robot tests had no pass/fail written beforehand | Criteria before the test; proofs saved | VERIFICATION.md + `tools/verify/proof.py` |
 | 2026-12-17 | Limelight settings changed in the web UI were lost when the robot lost power soon after; a 3D run then logged all-zero poses | After changing Limelight settings, reload the page to confirm, and re-check after any power cycle before trusting a run | Rule in this file; handoff "Robot state" lists the settings |
 | 2026-12-17 | Competition TeleOp (protected) was edited for display only without asking first; fused aiming was shipped default-on before a clean robot test and showed jumps | Ask before any protected file, even display-only; new steering behaviour starts default-off (shadow mode) until a robot log shows it works | Rule in this file; flagged in PR #8 |
 | 2026-12-17 | Turret encoder keeps its count across OpModes; a wrong zero silently rotated every camera direction in vision localization | Check `tur_ticks` at INIT before trusting anything that uses the absolute turret angle | Handoff next step 3 (guard) |

@@ -1,4 +1,4 @@
-# 0003: Own vision localization instead of Limelight MegaTag
+# 0004: Own vision localization instead of Limelight MegaTag
 
 Status: Proposed
 Date: 2026-12-17

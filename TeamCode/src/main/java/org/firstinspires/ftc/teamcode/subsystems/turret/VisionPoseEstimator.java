@@ -6,7 +6,7 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTagMap.TagPose;
 import java.util.Arrays;
 
 /**
- * Robot field position from HIVE tag angles (decision 0003). Pure math, no hardware; same
+ * Robot field position from HIVE tag angles (decision 0004). Pure math, no hardware; same
  * method as tools/analyze_vision_vs_odom.py. LOGGING ONLY for now: nothing steers from it.
  *
  * Per tag: the camera ray from tx/ty, pitched up by the camera angle, reaches the tag's height

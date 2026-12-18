@@ -1,7 +1,7 @@
 package org.firstinspires.ftc.teamcode.subsystems.turret;
 
 /**
- * Kalman filter that fuses odometry (motion) with the vision pose (position), decision 0003.
+ * Kalman filter that fuses odometry (motion) with the vision pose (position), decision 0004.
  *
  * It estimates the CORRECTION between odometry and the field: fused = odometry + bias.
  * Odometry moves the robot every loop; driving makes the bias less certain (odometry drift).

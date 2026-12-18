@@ -38,7 +38,7 @@ them to re-explain.
    `python3 -I tools/ci/check_docs.py` and `./gradlew -q :TeamCode:testDebugUnitTest` (GitHub runs them on every push; the commit gate runs the first two before every commit and push). When you change
    pure logic (tables, controller math, angle math), add or update a unit test in `TeamCode/src/test/`.
    **Compiling is not testing.** Never say a change "works" or "fixes" something until a robot
-   log shows it. Say "builds; needs a robot test" instead.
+   log shows it ([VERIFICATION.md](docs/claude/VERIFICATION.md)). Say "builds; needs a robot test" instead.
 5. **"Upload it" means run the deploy tool** — the programmer should never have to touch Wi-Fi,
    adb, or Android Studio. Details: [docs/claude/DEPLOY.md](docs/claude/DEPLOY.md).
 6. **After every upload, run the feedback loop**: tell them exactly what to test, then ask for
@@ -75,6 +75,10 @@ them to re-explain.
 | competition coming up / "make a release" | [RELEASE.md](docs/claude/RELEASE.md) (tags: lead only) |
 | "where are we?" / "what's next?" / "help" | `status` skill (state + what they can say) |
 | "I'm done for today" / "hand it off" / "continue <branch>" | `handoff` skill / read that branch's handoff note |
+| "did it work?" / "prove it" | `tools/verify/proof.py` against the acceptance criteria → [VERIFICATION.md](docs/claude/VERIFICATION.md) |
+| "which run was that?" | `python3 -I tools/logs/run_index.py --find <text>` → [LOG_SCHEMA.md](docs/claude/LOG_SCHEMA.md) |
+| new class, or one subsystem "needs" another | [ARCHITECTURE.md](docs/claude/ARCHITECTURE.md) (subsystem vs system) |
+| a rule keeps being broken / new check | [RULES.md](docs/claude/RULES.md) (rule → lint gate) |
 | a word they don't know | [GLOSSARY.md](docs/claude/GLOSSARY.md) |
 | SDK update, stale branches, sync claude.ai | [MAINTENANCE.md](docs/claude/MAINTENANCE.md) |
 

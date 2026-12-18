@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Live field view of the three robot poses: odometry, vision, fused (decision 0003).
+"""Live field view of the three robot poses: odometry, vision, fused (decision 0004).
 
 LIVE (laptop on the robot Wi-Fi 20261-RC, a TeleOp running):
     python3 -I tools/live_pose_view.py

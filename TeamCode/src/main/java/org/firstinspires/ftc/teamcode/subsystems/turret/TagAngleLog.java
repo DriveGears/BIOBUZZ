@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * Logging only: each visible tag's angles from the camera, for building and checking
- * {@link HiveTagMap} and angle-based localization offline (docs/decisions/0003). Uses
+ * {@link HiveTagMap} and angle-based localization offline (docs/decisions/0004). Uses
  * tx/ty, which do not need Limelight Full 3D or the marker size. Angles are corrected for
  * the camera mounting like the rest of the turret code ({@link TagGeometry}).
  * Filled only on loops with a new Limelight frame, so each frame appears once in the log;

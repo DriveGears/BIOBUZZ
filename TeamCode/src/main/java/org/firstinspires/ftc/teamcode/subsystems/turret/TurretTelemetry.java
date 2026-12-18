@@ -164,9 +164,9 @@ public final class TurretTelemetry {
                 ? p.fusion.getBearingDeg() : p.vision.getLastRobotBearingDeg());
         r.put("vision_bearing_deg", p.vision.getLastRobotBearingDeg());
         r.put("odo_tracking", p.tracking.isOdometryTrackingActive());
-        // Per-tag angles (logging only, decision 0003); keep these last.
+        // Per-tag angles (logging only, decision 0004); keep these last.
         p.vision.getTagAngleLog().logTo(r);
-        // Vision robot pose (logging only, decision 0003): only on loops with a new frame.
+        // Vision robot pose (logging only, decision 0004): only on loops with a new frame.
         VisionPoseEstimator.Result vp = p.vision.getVisionPose();
         double[] vo = p.vision.getVisionPoseOdometry();
         r.put("vpose_valid", vp.valid);

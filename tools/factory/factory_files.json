@@ -1,0 +1,34 @@
+{
+  "_about": "Which files are factory-owned (same for every team, synced from the template) and which are team-owned (never touched by a sync). A path matching any 'team' pattern is team-owned, even if a 'factory' pattern also matches. Anything matching neither is team-owned. See docs/claude/STRUCTURE.md.",
+  "factory": [
+    "CLAUDE.md",
+    ".claude/settings.json",
+    ".claude/skills/**",
+    ".github/**",
+    "docs/claude/*.md",
+    "docs/decisions/TEMPLATE.md",
+    "docs/decisions/README.md",
+    "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/FlightRecorder.java",
+    "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Column.java",
+    "tools/ci/*.py",
+    "tools/lint/**",
+    "tools/verify/*.py",
+    "tools/logs/*.py",
+    "tools/log_summary.py",
+    "tools/claude/**",
+    "tools/deploy/*.py",
+    "tools/factory/**",
+    "tools/githooks/**"
+  ],
+  "team": [
+    ".github/CODEOWNERS",
+    "docs/claude/ROBOT.md",
+    "docs/claude/LESSONS.md",
+    "docs/claude/CODE_MAP.md",
+    "tools/ci/protected_values.json",
+    "tools/ci/conventions_baseline.json",
+    "tools/deploy/deploy_config.json",
+    "tools/deploy/deploy.local.json",
+    "tools/verify/acceptance/**"
+  ]
+}

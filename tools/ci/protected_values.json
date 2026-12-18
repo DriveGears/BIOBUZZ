@@ -164,7 +164,33 @@
       "Write(**/*.gradle)",
       "Write(CLAUDE.md)",
       "Edit(tools/githooks/**)",
-      "Write(tools/githooks/**)"
+      "Write(tools/githooks/**)",
+      "Edit(tools/lint/**)",
+      "Write(tools/lint/**)",
+      "Edit(tools/verify/**)",
+      "Write(tools/verify/**)",
+      "Edit(tools/factory/**)",
+      "Write(tools/factory/**)",
+      "Edit(proofs/**)"
     ]
+  },
+  "lint_rules": {
+    "why": "a rule switched from 'lint' to 'verifying', or deleted, stops failing builds without anyone noticing; promoting a rule is the lead's step 5 (RULES.md)",
+    "states": {
+      "R-001": "lint",
+      "R-002": "lint",
+      "R-003": "lint",
+      "R-004": "lint",
+      "R-005": "lint",
+      "R-006": "lint",
+      "R-007": "lint",
+      "R-008": "lint",
+      "R-009": "lint",
+      "R-010": "lint",
+      "R-011": "lint",
+      "R-020": "verifying",
+      "R-021": "verifying",
+      "R-022": "verifying"
+    }
   }
 }

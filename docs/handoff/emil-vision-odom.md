@@ -11,7 +11,7 @@ between zones). The fix (`c54f1a8`, fusion default OFF = aiming like master) is 
 - Or switch the robot back to master code (ask the lead).
 
 ## Goal
-Correct the Pinpoint odometry with our own camera localization (decision 0003), so the turret aims from an
+Correct the Pinpoint odometry with our own camera localization (decision 0004), so the turret aims from an
 accurate field position: first step towards shoot-on-the-move (SOTM). Emil's order: fusion first, SOTM after.
 
 ## How it works (code map)
@@ -41,7 +41,7 @@ audience wall + red wall, +x toward blue wall, +y toward far wall, heading 0 = f
    laptop on 20261-RC; `--log <csv>` replays). Live port 8000 never confirmed (robot wasn't reachable from here).
 
 ## Done (with evidence)
-- Decision 0003 (Proposed). Draft **PR #8**: https://github.com/DriveGears/BIOBUZZ/pull/8 (description lists
+- Decision 0004 (Proposed). Draft **PR #8**: https://github.com/DriveGears/BIOBUZZ/pull/8 (description lists
   evidence; not updated for today's last findings, see below).
 - **Tag height 50.9 → 48.2 in + RPM table 40/60/80 → 36.45/54.95/73.44** (`6c21205`): `20261217_142416_teleop`,
   RPM per spot unchanged, still-aim 1.7° median, hive visible 95 % (79 % before); Emil ~8/9 hits. Keep.
@@ -85,7 +85,7 @@ audience wall + red wall, +x toward blue wall, +y toward far wall, heading 0 = f
   field. → lead.
 - Measure far-CELL tag positions (or keep ignoring them). Tag-from-pivot 14.3 in is an estimate.
 - `TICKS_PER_DEGREE` (1.77) also sets soft limits: change only with the lead.
-- Tell the lead about decision 0003 (draft message was in chat; PR #8 covers it).
+- Tell the lead about decision 0004 (draft message was in chat; PR #8 covers it).
 - **Protected file:** `biobuzzTeleop.java` was changed (display only: dashboard drawing + `pose.*`) without asking
   first. Flagged in PR #8.
 - Local branch `emil/turret-split` is merged (PR #7); clean up with `python3 -I tools/claude/cleanup_merged.py --delete`.

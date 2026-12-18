@@ -444,7 +444,7 @@ public abstract class biobuzzTeleop extends LinearOpMode {
     private static final long VISION_DOT_HOLD_MS = 500;
 
     /**
-     * Display only (decision 0003): odometry robot in white, fused robot in green, vision pose
+     * Display only (decision 0004): odometry robot in white, fused robot in green, vision pose
      * in magenta, and the HIVE pivots, on the FTC Dashboard field. Dashboard is centre-origin,
      * so Pedro - 72. The pose.* numbers feed tools/live_pose_view.py.
      */

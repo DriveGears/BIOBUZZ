@@ -3,7 +3,7 @@
 Usage: python3 -I tools/analyze_vision_vs_odom.py <loop.csv> <start_x> <start_y> <out.json> [turret_offset_deg]
 Real start pose of the robot centre in Pedro frame (heading 0 = facing blue). turret_offset_deg
 corrects a wrong turret zero (e.g. -96 for 20261217_150201: START pressed with the turret turned).
-First used 2026-12-17 (decision 0003): median 6.6 in after the zero fix. Odometry assumes (56, 8, 0);
+First used 2026-12-17 (decision 0004): median 6.6 in after the zero fix. Odometry assumes (56, 8, 0);
 its path is shifted by (start - (56, 8)).
 Mirrors HiveTagMap.java (Pedro frame) and the turret code's conventions:
 robot-relative bearing = tx + ticks/(AIM_DIRECTION_SIGN*TICKS_PER_DEGREE), positive = right,

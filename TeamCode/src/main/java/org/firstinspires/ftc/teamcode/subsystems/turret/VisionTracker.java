@@ -51,7 +51,7 @@ public final class VisionTracker {
     private double visionSolutionBearingDeg = Double.NaN;
     private boolean newFrameThisLoop;
     private final TagAngleLog tagAngleLog = new TagAngleLog();
-    // Vision robot pose (decision 0003): logging only, nothing steers from it yet.
+    // Vision robot pose (decision 0004): logging only, nothing steers from it yet.
     private static final int MAX_POSE_TAGS = 8;
     private final int[] poseIds = new int[MAX_POSE_TAGS];
     private final double[] poseTx = new double[MAX_POSE_TAGS];

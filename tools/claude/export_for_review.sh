@@ -3,7 +3,7 @@
 #   <out>/BIOBUZZ_Claude_Project/      files to upload to the claude.ai Project + instructions to paste
 #   <out>/BIOBUZZ_Safeguards_For_AI_Review.md   every rule/check/enforcement file in one file for review
 # Usage: bash tools/claude/export_for_review.sh [output folder, default ~/Desktop]
-# Run after any change to CLAUDE.md, docs/claude/, .claude/, tools/ci/ or tools/claude/ is merged.
+# Run after any change to CLAUDE.md, docs/claude/, .claude/, tools/ci/, tools/lint/, tools/verify/ or tools/claude/ is merged.
 set -e
 cd "$(git rev-parse --show-toplevel)"
 OUT="${1:-$HOME/Desktop}"
@@ -25,7 +25,7 @@ git show "$REF:docs/claude/claude-ai-project/PROJECT_INSTRUCTIONS.md" | awk 'f;/
 # 2. Single-file review bundle
 O="$OUT/BIOBUZZ_Safeguards_For_AI_Review.md"
 FILES=()
-while IFS= read -r x; do FILES+=("$x"); done < <(git ls-tree -r --name-only "$REF" -- CLAUDE.md docs/claude docs/decisions .claude tools/claude tools/ci tools/githooks .github tools/deploy/auto_deploy.py tools/log_summary.py)
+while IFS= read -r x; do FILES+=("$x"); done < <(git ls-tree -r --name-only "$REF" -- CLAUDE.md docs/claude docs/decisions .claude tools/claude tools/ci tools/lint tools/verify tools/logs tools/factory tools/githooks .github tools/deploy/auto_deploy.py tools/log_summary.py TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/Column.java)
 {
 cat <<EOF
 # BIOBUZZ (FTC 20261) — AI safeguards, full source for review
@@ -44,6 +44,9 @@ How it fits together:
   settings (\`protected_values.json\`), docs, unit tests, build. Branch protection on master requires that check plus
   approval by the code owner (\`.github/CODEOWNERS\`); squash-only merges; no force pushes.
 - \`.claude/skills/*\`: step-by-step procedures (upload, logs, approval, undo, handoff, status).
+- \`tools/lint/*\`: one file per lint rule with bad/good fixtures (IDs in \`docs/claude/RULES.md\`). \`tools/verify/*\`: proof
+  checker and acceptance criteria. \`tools/logs/*\`: run index and log-column schema. \`tools/factory/*\`: which files are
+  shared by every team (factory) vs this team's own, and the sync from the template.
 
 Files (${#FILES[@]}):
 EOF

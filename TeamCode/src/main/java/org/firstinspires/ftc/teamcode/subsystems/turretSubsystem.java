@@ -210,7 +210,7 @@ public class turretSubsystem {
      * Capture latency is already removed by capture-time pose/encoder history.
      */
     public static boolean VELOCITY_PREDICTION_ENABLED = true;
-    // Vision + odometry Kalman filter (decision 0003). SHADOW MODE: computed and logged only.
+    // Vision + odometry Kalman filter (decision 0004). SHADOW MODE: computed and logged only.
     /** Vision position error, 1 sigma, in. Lower = trust vision more. */
     public static double FUSE_VISION_SIGMA_IN = 3.0;
     /** Odometry drift per inch driven (in/in). Higher = trust odometry less. */
@@ -634,7 +634,7 @@ public class turretSubsystem {
 
     /** Corrected odometry {x in, y in, heading rad}, Pedro frame (= fused when applied). */
     public double[] getOdometryPose() { return odometry.currentPose(); }
-    /** Vision robot pose from this loop's frame (logging/display only, decision 0003). */
+    /** Vision robot pose from this loop's frame (logging/display only, decision 0004). */
     public VisionPoseEstimator.Result getVisionPose() { return vision.getVisionPose(); }
     public double getFieldTargetXIn() { return fusion.isValid() ? fusion.getX() : Double.NaN; }
     public double getFieldTargetYIn() { return fusion.isValid() ? fusion.getY() : Double.NaN; }

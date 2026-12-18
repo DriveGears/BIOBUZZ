@@ -3,7 +3,7 @@ package org.firstinspires.ftc.teamcode.subsystems.turret;
 /**
  * Where every HIVE AprilTag (IDs 30-45) is on the field, from the competition manual
  * (TU13, sections 9.6 and 9.9). Pure geometry, no hardware, not used by any OpMode yet:
- * it is the tag map for our own vision localization (docs/decisions/0003).
+ * it is the tag map for our own vision localization (docs/decisions/0004).
  *
  * Frame: Pedro's field frame, the same one odometry uses. Origin = corner where the audience
  * wall meets the red wall, +X toward the blue wall, +Y toward the far wall, +Z up from the
