@@ -31,7 +31,7 @@ jobs:
         run: |
           files=$(gh pr diff ${{ github.event.number }} --name-only --repo ${{ github.repository }})
           T='TeamCode/src/main/java/org/firstinspires/ftc/teamcode'
-          hits=$(echo "$files" | grep -E "^(CLAUDE\.md|\.claude/|\.github/|docs/claude/|docs/decisions/|tools/(ci|claude|deploy|githooks)/|TeamCode/src/test/|FtcRobotController/|.*\.gradle$|$T/(hardware|PedroPathing)/|$T/opmodes/competition|$T/subsystems/FlightRecorder\.java)" || true)
+          hits=$(echo "$files" | grep -E "^(CLAUDE\.md|\.claude/|\.github/|docs/claude/|docs/decisions/|tools/(ci|claude|deploy|githooks|lint|verify|factory)/|TeamCode/src/test/|FtcRobotController/|.*\.gradle$|$T/(hardware|PedroPathing)/|$T/opmodes/competition|$T/subsystems/FlightRecorder\.java)" || true)
           {
             echo "## Protected changes in this PR"
             if [ -z "$hits" ]; then
@@ -50,9 +50,15 @@ jobs:
       - name: Convention check
         run: |
           if [ -f tools/ci/check_conventions.py ]; then python3 -I tools/ci/check_conventions.py; else echo "no checker at this ref"; fi
+      - name: Lint rules prove themselves (fixtures)
+        run: |
+          if [ -f tools/lint/test_rules.py ]; then python3 -I tools/lint/test_rules.py; else echo "no lint self-test at this ref"; fi
       - name: Docs check
         run: |
           if [ -f tools/ci/check_docs.py ]; then python3 -I tools/ci/check_docs.py; else echo "no docs checker at this ref"; fi
+      - name: Log column names (new columns strict)
+        run: |
+          if [ -f tools/logs/log_columns.py ]; then python3 -I tools/logs/log_columns.py --check; else echo "no column checker at this ref"; fi
       - name: Unit tests and build
         run: |
           chmod +x gradlew

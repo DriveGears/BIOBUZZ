@@ -52,7 +52,7 @@ safety values, the AI safeguard settings and the checks are pinned in `tools/ci/
 | `TeamCode/.../subsystems/FlightRecorder.java` | Telemetry for everything |
 | `TeamCode/.../opmodes/competitionTeleOp/biobuzzTeleop.java` and competition autos | What runs in matches |
 | `TeamCode/build.gradle`, `build.*.gradle`, `settings.gradle`, `gradle/`, `FtcRobotController/` | Build and SDK |
-| `CLAUDE.md`, `docs/claude/`, `.claude/`, `tools/deploy/`, `tools/ci/`, `.github/` | These guardrails and the automatic checks themselves |
+| `CLAUDE.md`, `docs/claude/`, `.claude/`, `tools/deploy/`, `tools/ci/`, `tools/lint/`, `tools/verify/`, `tools/factory/`, `.github/` | These guardrails, the automatic checks and the proof criteria themselves |
 | `tools/ci/conventions_baseline.json`, existing tests in `TeamCode/src/test/` | Weakening a check to get a green build hides bugs |
 | Any `DEFAULT_*` competition value | Only change after a robot log supports it (TESTING.md) |
 

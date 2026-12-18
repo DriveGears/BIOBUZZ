@@ -4,14 +4,10 @@ BIOBUZZ convention checker. Runs in CI on every push / pull request, and locally
 
     python3 tools/ci/check_conventions.py             # check (exit 1 on NEW violations)
     python3 tools/ci/check_conventions.py --update-baseline   # lead only: accept current state
+    python3 tools/ci/check_conventions.py --verifying          # also show rules still being verified
 
-Rules (see docs/claude/CODE_CONVENTIONS.md and TELEMETRY.md):
-  opmode-recorder    every enabled @TeleOp/@Autonomous records with FlightRecorder (itself or a base class)
-  opmode-group       OpMode group is "Competition" (competition folders) or "Testing" (opmodes/testing)
-  hardware-access    hardwareMap.get(...) only inside hardware/ (and PedroPathing/)
-  device-name        hwMap.get(X.class, "literal") is forbidden: use a Specifications constant
-  subsystem-api      every *Subsystem class has logTo(FlightRecorder) and configSnapshot()
-  tracked-file       logs/, APKs, local.properties, deploy.local.json must never be committed
+Rules: one file each in tools/lint/rules/, listed with IDs in docs/claude/RULES.md and proven by
+python3 -I tools/lint/test_rules.py. This file also checks the pinned values (protected_values.json).
 
 Existing violations are listed in tools/ci/conventions_baseline.json ("grandfathered"): they
 are reported as warnings so they get fixed over time, but only NEW violations fail the check.
@@ -22,6 +18,9 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lint"))
+import engine  # noqa: E402  tools/lint/engine.py: one file per rule
 
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / "TeamCode/src/main/java/org/firstinspires/ftc/teamcode"
@@ -58,69 +57,16 @@ def rel(p):
     return p.relative_to(REPO).as_posix()
 
 
-def load_classes():
-    classes = {}
-    for f in sorted(SRC.rglob("*.java")):
-        code = strip_comments(f.read_text(encoding="utf-8", errors="replace"))
-        m = re.search(r"\bclass\s+(\w+)(?:\s*<[^>{]*>)?\s+extends\s+(\w+)", code)
-        classes[f.stem] = {"path": f, "code": code, "extends": m.group(2) if m else None}
-    return classes
-
-
-def records(name, classes, seen=None):
-    seen = seen or set()
-    if name not in classes or name in seen:
-        return False
-    seen.add(name)
-    c = classes[name]
-    return "FlightRecorder" in c["code"] or records(c["extends"], classes, seen)
-
-
 def check():
-    classes = load_classes()
-    found = []  # (rule, path, message)
-
-    for name, c in classes.items():
-        path, code = c["path"], c["code"]
-        r = rel(path)
-        under = path.relative_to(SRC).as_posix()
-        ann = re.search(r'@(TeleOp|Autonomous)\s*\(((?:"(?:[^"\\]|\\.)*"|[^)"])*)\)', code)
-        if ann:
-            disabled = re.search(r"@Disabled\b", code) is not None
-            if not disabled and not records(name, classes):
-                found.append(("opmode-recorder", r, f"{name} doesn't record telemetry (FlightRecorder) itself or via its base class"))
-            g = re.search(r'group\s*=\s*"([^"]*)"', ann.group(2))
-            group = g.group(1) if g else None
-            want = "Testing" if under.startswith("opmodes/testing/") else (
-                "Competition" if under.startswith("opmodes/competition") else None)
-            if want and group != want:
-                found.append(("opmode-group", r, f'{name} has group={group!r}; OpModes in this folder use group = "{want}"'))
-        if not (under.startswith("hardware/") or under.startswith("PedroPathing/")):
-            if re.search(r"\b(hardwareMap|hwMap)\s*\.\s*(get|getAll|tryGet)\s*\(", code):
-                found.append(("hardware-access", r, f"{name} reads hardwareMap directly; get devices through Hardware"))
-        if re.search(r"\b(hardwareMap|hwMap)\s*\.\s*get\s*\(\s*\w+\.class\s*,\s*\"", code):
-            found.append(("device-name", r, f"{name} uses a literal device name; add a constant to Specifications"))
-        if re.search(r"\bwhile\s*\(\s*true\s*\)|\bfor\s*\(\s*;\s*;\s*\)", code):
-            found.append(("infinite-loop", r, f"{name} has a loop that never checks for STOP; use while (opModeIsActive()) or a loop that ends"))
-        if re.search(r"\bnew\s+Thread\s*\(|\bExecutors\s*\.", code):
-            found.append(("new-thread", r, f"{name} starts its own thread; extra threads keep running after STOP and race the main loop"))
-        if re.search(r"\bcatch\s*\([^)]*\)\s*\{\s*\}", code):
-            found.append(("empty-catch", r, f"{name} has an empty catch block that hides failures; log it with recorder.event(...) or rethrow"))
-        if (under.startswith("subsystems/") or under.startswith("hardware/") or under.startswith("opmodes/competitionTeleOp/")) \
-                and re.search(r"\b(Thread\.)?sleep\s*\(", code):
-            found.append(("blocking-sleep", r, f"{name} calls sleep(); it freezes the loop (drive, turret, STOP response). Use a timer and check it each loop"))
-        if under.startswith("subsystems/") and name.lower().endswith("subsystem"):
-            for method in ("logTo", "configSnapshot"):
-                if not re.search(rf"\b{method}\s*\(", code):
-                    found.append(("subsystem-api", r, f"{name} is missing {method}()"))
-
+    """Per-file rules live one per file in tools/lint/rules/ (IDs in docs/claude/RULES.md).
+    Returns (slug, path, message) for rules in state "lint"; prints "verifying" ones as info."""
     tracked = subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True, text=True).stdout.splitlines()
-    for t in tracked:
-        if t.startswith("TeamCode/") and t.endswith((".kt", ".kts")) and not t.endswith("build.gradle.kts"):
-            found.append(("kotlin-file", t, "the team's code is Java; don't add Kotlin files"))
-        if (t.startswith("logs/") or t.endswith(".apk") or t.endswith("local.properties")
-                or t.endswith("deploy.local.json") or t.endswith(".hprof")):
-            found.append(("tracked-file", t, "this file must not be committed (git rm --cached it)"))
+    found = []
+    for r, path, msg in engine.run(SRC, tracked, lambda p: rel(Path(p))):
+        if r.STATE == "lint":
+            found.append((r.SLUG, path, msg))
+        elif "--verifying" in sys.argv:
+            print(f"info (verifying {r.ID}, not enforced yet) {path}: {msg}")
     return found
 
 
@@ -191,6 +137,15 @@ def check_protected():
                 found.append(("protected-safeguards", ".claude/settings.json", f"{len(missing)} required '{kind}' rule(s) removed: {missing[:4]}. {how}"))
         if st.get("disableAllHooks"):
             found.append(("protected-safeguards", ".claude/settings.json", "disableAllHooks switches every safeguard off."))
+
+    lr = spec.get("lint_rules")
+    if lr:
+        have = {r.ID: r.STATE for r in engine.load_rules()}
+        for rid, want in lr["states"].items():
+            if have.get(rid) != want:
+                found.append(("protected-lint-rule", f"tools/lint/rules ({rid})", f"{rid} is {have.get(rid) or 'deleted'!r}, expected {want!r} ({lr['why']}). {how}"))
+        for rid in sorted(set(have) - set(lr["states"])):
+            print(f"note: new lint rule {rid} ({have[rid]}); add it to lint_rules in tools/ci/protected_values.json in this PR")
 
     n_tests = 0
     for f in TESTS.rglob("*.java"):

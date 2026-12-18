@@ -54,13 +54,14 @@ than adding test buttons to competition code.
 ## Running a test with a teammate
 
 1. **Plan** (tell them before uploading): goal, the one thing that changed, OpMode, exact
-   steps, what to watch on the DS, expected result, how long to run, safety notes.
+   steps, what to watch on the DS, expected result, how long to run, safety notes, a `test_id`
+   and the acceptance criteria it must pass ([VERIFICATION.md](VERIFICATION.md)).
 2. **Upload** (DEPLOY.md).
 3. They run it and **stop with the STOP button** (so log files close cleanly).
 4. **Feedback + logs** (FEEDBACK.md): their observations, then
    `python3 tools/deploy/auto_deploy.py logs`, analyze, compare.
-5. **Decide**: keep (commit says robot-tested + log name), adjust one step and repeat, or
-   roll back (`git revert`).
+5. **Decide**: run `tools/verify/proof.py` (VERIFICATION.md), then keep (commit the proof file
+   with the change), adjust one step and repeat, or roll back (`git revert`).
 6. **Report**: update today's report (below).
 
 ## Tuning reports
