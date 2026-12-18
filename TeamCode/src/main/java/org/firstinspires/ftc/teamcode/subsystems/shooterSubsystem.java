@@ -68,8 +68,8 @@ public class shooterSubsystem {
     public static final double SPIN_UP_RPM_PER_SECOND = 15000.0;
     public static final double SPIN_DOWN_RPM_PER_SECOND = 10000.0;
 
-    public static final double READY_TOLERANCE_RPM = 32.0;
-    public static final double READY_RAW_TOLERANCE_RPM = 50.0;
+    public static final double READY_TOLERANCE_RPM = 50.0;
+    public static final double READY_RAW_TOLERANCE_RPM = 65.0; // one encoder step is ~43 RPM: 50 rejected a wheel one step low
     public static final double READY_STABLE_SECONDS = 0.16;
 
     /** Prevents tiny distance changes from constantly changing the requested RPM. */
