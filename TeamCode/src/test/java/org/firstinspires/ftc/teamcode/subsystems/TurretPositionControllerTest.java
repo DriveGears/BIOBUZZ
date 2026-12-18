@@ -50,6 +50,29 @@ public class TurretPositionControllerTest {
     }
 
     @Test
+    public void coastingInsideToleranceGetsNoBreakawayPush() {
+        // 20261218_141230_teleop t=3787 ms: err +1.0 tick, coasting +4.3 tps, still target.
+        // The old code added -STICTION here and kicked the turret away from its target.
+        TurretPositionController.Output out = controller.calculate(1.0, 0, 4.3, KP, KD, STICTION, TOLERANCE);
+        assertEquals(0.0, out.staticFriction, 0.0);
+        assertEquals(KD * -4.3, out.power, 1e-12);
+    }
+
+    @Test
+    public void stillTargetNeverPushedAwayFromInsideTolerance() {
+        // Safety property: for any error inside the tolerance and any coasting speed,
+        // the output is only gentle damping (never the breakaway push).
+        java.util.Random rnd = new java.util.Random(20261218);
+        for (int i = 0; i < 10000; i++) {
+            double err = (rnd.nextDouble() * 2 - 1) * TOLERANCE;
+            double vel = (rnd.nextDouble() * 2 - 1) * 30;
+            TurretPositionController.Output out = controller.calculate(err, 0, vel, KP, KD, STICTION, TOLERANCE);
+            assertEquals(0.0, out.staticFriction, 0.0);
+            assertTrue(Math.abs(out.power) <= KD * 30 + 1e-12);
+        }
+    }
+
+    @Test
     public void zeroStictionAddsNothing() {
         TurretPositionController.Output out = controller.calculate(50, 0, 0, KP, KD, 0, TOLERANCE);
         assertEquals(0.0, out.staticFriction, 0.0);

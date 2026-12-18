@@ -41,7 +41,13 @@ public final class TurretPositionController {
         double damping = velocityKd
                 * (targetVelocityTicksPerSecond - measuredVelocityTicksPerSecond);
         double motionDemand = proportional + damping;
-        double staticFriction = staticFrictionPower == 0 || motionDemand == 0 ? 0
+        // Breakaway power only when the turret really has to move: outside the tolerance,
+        // or following a moving target. Inside the tolerance with a still target, damping
+        // alone came from encoder noise and the full breakaway push in its direction kicked
+        // the turret a tick away, then back (11 flips/s in 20261218_141230_teleop).
+        boolean needsMotion = !withinPositionTolerance
+                || Math.abs(targetVelocityTicksPerSecond) >= 2.0;
+        double staticFriction = !needsMotion || staticFrictionPower == 0 || motionDemand == 0 ? 0
                 : Math.copySign(Math.abs(staticFrictionPower), motionDemand);
         return new Output(
                 proportional,
