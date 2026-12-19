@@ -37,7 +37,7 @@ public class turretSubsystem {
     // ========================= VALUES TO CALIBRATE =========================
 
     /** Displayed by the test TeleOp so the deployed tuning profile is verifiable. */
-    public static final String TUNE_VERSION = "v41-shot-flight-600ms";
+    public static final String TUNE_VERSION = "v42-bump-shot-gate";
 
     /** Limelight AprilTag pipeline number. */
     public static final int APRILTAG_PIPELINE = 1;
@@ -712,6 +712,10 @@ public class turretSubsystem {
     public double getTargetTicks() { return motor.getControlTargetTicks(); }
     public double getPositionErrorTicks() {
         return motor.getControlTargetTicks() - lastTicks;
+    }
+    /** Speed the turret SHOULD be moving at to keep tracking (ticks/s). */
+    public double getTargetVelocityTicksPerSecond() {
+        return motor.getTargetVelocityTicksPerSecond();
     }
     public double getFilteredMotorVelocityTicksPerSecond() {
         return motor.getFilteredVelocityTps();

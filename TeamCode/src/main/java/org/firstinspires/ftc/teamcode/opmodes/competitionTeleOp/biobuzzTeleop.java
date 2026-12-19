@@ -14,6 +14,7 @@ import org.firstinspires.ftc.teamcode.subsystems.FlightRecorder;
 import org.firstinspires.ftc.teamcode.subsystems.shooterSubsystem;
 import org.firstinspires.ftc.teamcode.subsystems.turretSubsystem;
 import org.firstinspires.ftc.teamcode.subsystems.turret.PoseFusionFilter;
+import org.firstinspires.ftc.teamcode.subsystems.turret.ShotGate;
 import org.firstinspires.ftc.teamcode.subsystems.turret.VisionPoseEstimator;
 
 import java.util.Map;
@@ -44,6 +45,9 @@ public abstract class biobuzzTeleop extends LinearOpMode {
     private boolean lastLeftTrigger = false;
     private boolean lastManualAimButton = false;
     private boolean lastTurretZeroButton = false;
+    /** Bump protection: A feeds only while the turret is on its aim point. */
+    private final ShotGate shotGate = new ShotGate();
+    private boolean lastShotGatePaused = false;
     private boolean autoAimEnabled = true;
 
     protected abstract turretSubsystem.Alliance competitionAlliance();
@@ -181,7 +185,27 @@ public abstract class biobuzzTeleop extends LinearOpMode {
                         && (!autoAimEnabled || turret.isAimReady());
                 double percentErrorShooter = Math.abs(shooter.getCommandedRpm() - shooter.getActualRpm()) / 100.0;
                 double percentErrorTurret = Math.abs(turret.getTargetTicks() - turret.getCurrentTicks()) / 100.0;
-                boolean transferFeeding = transferRequested;
+                // Bump protection: while A is held, feed only while the turret is on its aim
+                // point (which already includes the driving + ball-flight lead, so it works
+                // while moving). A bump knocks it off; feeding pauses and resumes by itself.
+                // A + B forces feeding anyway. Manual aim (Y) always feeds.
+                boolean feedOverride = gamepad1.b;
+                boolean onAim = shotGate.update(autoAimEnabled, feedOverride,
+                        turret.getPositionErrorTicks(),
+                        turret.getFilteredMotorVelocityTicksPerSecond(),
+                        turret.getTargetVelocityTicksPerSecond());
+                boolean shotGatePaused = transferRequested && !onAim;
+                if (shotGatePaused && !lastShotGatePaused) {
+                    rec.event(String.format(java.util.Locale.US,
+                            "SHOT_GATE_PAUSE reason=%s posErr=%.1f vel=%.0f targetVel=%.0f",
+                            shotGate.getReason(), turret.getPositionErrorTicks(),
+                            turret.getFilteredMotorVelocityTicksPerSecond(),
+                            turret.getTargetVelocityTicksPerSecond()));
+                } else if (!shotGatePaused && lastShotGatePaused && transferRequested) {
+                    rec.event("SHOT_GATE_RESUME");
+                }
+                lastShotGatePaused = shotGatePaused;
+                boolean transferFeeding = transferRequested && onAim;
                 if (transferFeeding) {
                     robot.transfer.setPower(TRANSFER_POWER);
                 } else if (transferReverse) {
@@ -233,6 +257,9 @@ public abstract class biobuzzTeleop extends LinearOpMode {
                 rec.put("in_outtake_on", outtakeToggle);
                 rec.put("in_transfer_requested", transferRequested);
                 rec.put("shot_ready", shotReady);
+                rec.put("shoot_gate_on_aim", onAim);
+                rec.put("shoot_gate_paused", shotGatePaused);
+                rec.put("in_feed_override", feedOverride);
                 rec.put("in_transfer_command", transferCommand);
                 rec.put("transfer_actual_rpm", transferRpm);
                 rec.put("shoot_current_a", outtakeCurrentAmps);
@@ -333,7 +360,9 @@ public abstract class biobuzzTeleop extends LinearOpMode {
                         shooter.getTargetRpm(), shooter.getActualRpm(),
                         !outtakeToggle ? "OFF"
                                 : shooter.isAtSpeed() ? "READY" : "SPINNING UP");
-                telemetry.addData("Transfer", transferFeeding ? "FEEDING (A)"
+                telemetry.addData("Transfer", shotGatePaused
+                        ? "PAUSED: turret " + shotGate.getReason() + " (A+B forces)"
+                        : transferFeeding ? "FEEDING (A)"
                         : transferReverse ? "REVERSING (X)" : "OFF");
                 telemetry.addData("Odo pose", "x=%.1f y=%.1f hdg=%.1f",
                         robot.odo.getPosX(DistanceUnit.INCH),
