@@ -14,6 +14,7 @@ import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.ODOMETRY
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.TICKS_PER_DEGREE;
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.VELOCITY_PREDICTION_ENABLED;
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.VELOCITY_PREDICTION_LOOKAHEAD_MS;
+import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.VELOCITY_PREDICTION_TURN_LOOKAHEAD_MS;
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.VELOCITY_PREDICTION_MAX_LEAD_DEG;
 
 import org.firstinspires.ftc.teamcode.hardware.OdometryConfig;
@@ -46,6 +47,8 @@ public final class FieldTargetFusion {
     private String pendingSource = "";
     private double minusMeasTicks = Double.NaN;
     private double predictionLeadDeg;
+    /** Filtered part of rateDps caused by driving; the rest is turning. */
+    private double translationRateDps;
     private long poseHistoryMisses;
 
     public FieldTargetFusion(OdometryTracker odometry, MotionDetector motion, BankAim bankAim,
@@ -168,6 +171,11 @@ public final class FieldTargetFusion {
     }
 
     private double odometryBearingRateDegPerSec() {
+        return odometryTranslationRateDegPerSec() + odometryTurnRateDegPerSec();
+    }
+
+    /** Part of the bearing rate caused by the robot driving (pivot translation). */
+    private double odometryTranslationRateDegPerSec() {
         if (!odometry.isMotionActive() || !Double.isFinite(bearingDeg)
                 || !Double.isFinite(distanceIn) || distanceIn < 1.0) {
             return 0;
@@ -179,8 +187,16 @@ public final class FieldTargetFusion {
                 + odometry.getHeadingRateRadPerSec() * OdometryConfig.TURRET_PIVOT_FORWARD_IN;
         double translationRateRadPerSec = (Math.sin(bearingRad) * pivotForwardVelocity
                 - Math.cos(bearingRad) * pivotLeftVelocity) / distanceIn;
-        return Math.toDegrees(ODOMETRY_BEARING_SIGN
-                * (translationRateRadPerSec - odometry.getHeadingRateRadPerSec()));
+        return Math.toDegrees(ODOMETRY_BEARING_SIGN * translationRateRadPerSec);
+    }
+
+    /** Part of the bearing rate caused by the robot turning. */
+    private double odometryTurnRateDegPerSec() {
+        if (!odometry.isMotionActive() || !Double.isFinite(bearingDeg)
+                || !Double.isFinite(distanceIn) || distanceIn < 1.0) {
+            return 0;
+        }
+        return Math.toDegrees(ODOMETRY_BEARING_SIGN * -odometry.getHeadingRateRadPerSec());
     }
 
     /** Every loop: where should the turret point RIGHT NOW according to odometry. */
@@ -211,20 +227,29 @@ public final class FieldTargetFusion {
         boolean odometryMotionActive = odometry.isMotionActive();
         if (!odometryMotionActive) {
             rateDps = 0;
+            translationRateDps = 0;
             prevBearingMs = odometry.getLastReadMs();
         } else if (prevBearingMs < 0 || odometry.getLastReadMs() > prevBearingMs) {
             double rate = TurretMath.clamp(odometryBearingRateDegPerSec(),
                     -MAX_TARGET_RATE_DEG_PER_SEC, MAX_TARGET_RATE_DEG_PER_SEC);
+            double translationRate = TurretMath.clamp(odometryTranslationRateDegPerSec(),
+                    -MAX_TARGET_RATE_DEG_PER_SEC, MAX_TARGET_RATE_DEG_PER_SEC);
             rateDps = prevBearingMs < 0 ? rate
                     : rateDps + FUSION_RATE_FILTER_ALPHA * (rate - rateDps);
+            translationRateDps = prevBearingMs < 0 ? translationRate
+                    : translationRateDps + FUSION_RATE_FILTER_ALPHA * (translationRate - translationRateDps);
             prevBearingMs = odometry.getLastReadMs();
         }
 
         predictionLeadDeg = 0;
         if (VELOCITY_PREDICTION_ENABLED && odometryMotionActive) {
+            // Driving and turning need different leads (Turret Tracking Motion Test 2026-12-18):
+            // strafes lagged at 20 ms but were centred at 80 ms; turns over-led at 80 ms.
             double lookaheadS = Math.max(0, VELOCITY_PREDICTION_LOOKAHEAD_MS) / 1000.0;
+            double turnLookaheadS = Math.max(0, VELOCITY_PREDICTION_TURN_LOOKAHEAD_MS) / 1000.0;
+            double turnRateDps = rateDps - translationRateDps;
             predictionLeadDeg = TurretMath.clamp(
-                    rateDps * lookaheadS,
+                    translationRateDps * lookaheadS + turnRateDps * turnLookaheadS,
                     -Math.abs(VELOCITY_PREDICTION_MAX_LEAD_DEG),
                     Math.abs(VELOCITY_PREDICTION_MAX_LEAD_DEG));
         }
