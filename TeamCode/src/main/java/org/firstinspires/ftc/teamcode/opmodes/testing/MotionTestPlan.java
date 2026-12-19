@@ -75,13 +75,15 @@ public final class MotionTestPlan {
     public static List<Step> standardPlan() {
         List<Step> s = new ArrayList<>();
         s.add(Step.hold(3.0));
-        s.add(Step.strafe(0.30, 18, 2));
+        // 0.30 strafe did not move the robot at all (20261218_193939_trackmotion: wheels drew
+        // current, odometry 0.0 in over 4 s): mecanum strafing needs more power than driving.
+        s.add(Step.strafe(0.45, 18, 2));
         s.add(Step.hold(1.5));
-        s.add(Step.turn(0.25, 60, 2));
+        s.add(Step.turn(0.30, 60, 2));
         s.add(Step.hold(1.5));
-        s.add(Step.strafe(0.50, 18, 2));
+        s.add(Step.strafe(0.65, 18, 2));
         s.add(Step.hold(1.5));
-        s.add(Step.turn(0.40, 60, 2));
+        s.add(Step.turn(0.50, 60, 2));
         s.add(Step.hold(2.0));
         return Collections.unmodifiableList(s);
     }
