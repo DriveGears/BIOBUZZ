@@ -10,15 +10,28 @@ public final class TurretPositionController {
         public final double proportional;
         public final double damping;
         public final double staticFriction;
+        /** Tracking feedforward: power to keep the turret moving at the target's speed. */
+        public final double feedforward;
         public final double power;
 
         Output(double proportional, double damping, double staticFriction, double power) {
+            this(proportional, damping, staticFriction, 0, power);
+        }
+
+        Output(double proportional, double damping, double staticFriction, double feedforward,
+               double power) {
             this.proportional = proportional;
             this.damping = damping;
             this.staticFriction = staticFriction;
+            this.feedforward = feedforward;
             this.power = power;
         }
     }
+
+    /** Below this target speed (ticks/s) there is no tracking feedforward. */
+    public static final double FF_START_TPS = 15.0;
+    /** Feedforward ramps to full by this target speed, so it never switches on with a jolt. */
+    public static final double FF_FULL_TPS = 55.0;
 
     public Output calculate(
             double positionErrorTicks,
@@ -28,6 +41,26 @@ public final class TurretPositionController {
             double velocityKd,
             double staticFrictionPower,
             double positionToleranceTicks) {
+        return calculate(positionErrorTicks, targetVelocityTicksPerSecond,
+                measuredVelocityTicksPerSecond, positionKp, velocityKd, staticFrictionPower,
+                positionToleranceTicks, 0);
+    }
+
+    /**
+     * @param trackingFeedforwardPower power that keeps the turret moving against its belt
+     *        friction, applied in the direction of the target's motion. The belt drive is
+     *        friction-dominated (2026-12-19 logs: ~0.14-0.25 power at every speed from 25 to
+     *        500 tps), so it is a constant push, ramped in from FF_START_TPS to FF_FULL_TPS.
+     */
+    public Output calculate(
+            double positionErrorTicks,
+            double targetVelocityTicksPerSecond,
+            double measuredVelocityTicksPerSecond,
+            double positionKp,
+            double velocityKd,
+            double staticFrictionPower,
+            double positionToleranceTicks,
+            double trackingFeedforwardPower) {
         boolean withinPositionTolerance = Math.abs(positionErrorTicks)
                 <= Math.max(0, positionToleranceTicks);
         if (withinPositionTolerance && Math.abs(targetVelocityTicksPerSecond) < 2.0
@@ -49,10 +82,16 @@ public final class TurretPositionController {
                 || Math.abs(targetVelocityTicksPerSecond) >= 2.0;
         double staticFriction = !needsMotion || staticFrictionPower == 0 || motionDemand == 0 ? 0
                 : Math.copySign(Math.abs(staticFrictionPower), motionDemand);
+        double speed = Math.abs(targetVelocityTicksPerSecond);
+        double ramp = Math.max(0, Math.min(1, (speed - FF_START_TPS) / (FF_FULL_TPS - FF_START_TPS)));
+        double feedforward = Math.copySign(Math.abs(trackingFeedforwardPower) * ramp,
+                targetVelocityTicksPerSecond);
+        if (ramp == 0) feedforward = 0;
         return new Output(
                 proportional,
                 damping,
                 staticFriction,
-                proportional + damping + staticFriction);
+                feedforward,
+                proportional + damping + staticFriction + feedforward);
     }
 }

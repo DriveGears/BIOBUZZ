@@ -77,4 +77,40 @@ public class TurretPositionControllerTest {
         TurretPositionController.Output out = controller.calculate(50, 0, 0, KP, KD, 0, TOLERANCE);
         assertEquals(0.0, out.staticFriction, 0.0);
     }
+
+    @Test
+    public void trackingFeedforwardPushesInTheTargetsDirection() {
+        TurretPositionController c = new TurretPositionController();
+        TurretPositionController.Output up = c.calculate(0, 200, 200, 0.032, 0.003, 0.025, 2.0, 0.12);
+        TurretPositionController.Output down = c.calculate(0, -200, -200, 0.032, 0.003, 0.025, 2.0, 0.12);
+        assertEquals(0.12, up.feedforward, 1e-9);
+        assertEquals(-0.12, down.feedforward, 1e-9);
+        assertTrue(up.power >= 0.12);
+    }
+
+    @Test
+    public void trackingFeedforwardRampsInAndIsOffForAStillTarget() {
+        TurretPositionController c = new TurretPositionController();
+        assertEquals(0, c.calculate(5, 0, 0, 0.032, 0.003, 0.025, 2.0, 0.12).feedforward, 1e-12);
+        assertEquals(0, c.calculate(5, 15, 0, 0.032, 0.003, 0.025, 2.0, 0.12).feedforward, 1e-12);
+        double half = c.calculate(5, 35, 0, 0.032, 0.003, 0.025, 2.0, 0.12).feedforward;
+        assertEquals(0.06, half, 1e-9);
+        // never jumps: 1 tps more target speed changes it by at most 0.12/40
+        for (double v = 0; v < 100; v += 1) {
+            double a = c.calculate(5, v, 0, 0.032, 0.003, 0.025, 2.0, 0.12).feedforward;
+            double b = c.calculate(5, v + 1, 0, 0.032, 0.003, 0.025, 2.0, 0.12).feedforward;
+            assertTrue(Math.abs(b - a) <= 0.12 / 40 + 1e-9);
+        }
+    }
+
+    @Test
+    public void zeroFeedforwardMatchesTheOldController() {
+        TurretPositionController c = new TurretPositionController();
+        java.util.Random r = new java.util.Random(7);
+        for (int i = 0; i < 2000; i++) {
+            double e = r.nextGaussian() * 30, tv = r.nextGaussian() * 200, mv = r.nextGaussian() * 200;
+            assertEquals(c.calculate(e, tv, mv, 0.032, 0.003, 0.025, 2.0).power,
+                    c.calculate(e, tv, mv, 0.032, 0.003, 0.025, 2.0, 0).power, 1e-12);
+        }
+    }
 }

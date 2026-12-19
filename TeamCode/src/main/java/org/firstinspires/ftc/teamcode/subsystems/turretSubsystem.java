@@ -37,7 +37,7 @@ public class turretSubsystem {
     // ========================= VALUES TO CALIBRATE =========================
 
     /** Displayed by the test TeleOp so the deployed tuning profile is verifiable. */
-    public static final String TUNE_VERSION = "v42-bump-shot-gate";
+    public static final String TUNE_VERSION = "v43-tracking-feedforward";
 
     /** Limelight AprilTag pipeline number. */
     public static final int APRILTAG_PIPELINE = 1;
@@ -155,6 +155,13 @@ public class turretSubsystem {
     public static double VELOCITY_KD = 0.0030;
     /** Small breakaway assist for the rebuilt belt drive. */
     public static double STATIC_FRICTION_POWER = 0.025;
+    /**
+     * Tracking feedforward: constant power in the direction the target is moving, so the
+     * turret keeps up with a moving aim point instead of trailing it until P builds up
+     * (it trailed 4-8 deg while driving, 2026-12-19). Belt friction needs ~0.14-0.25 at any
+     * speed; 0.12 stays under that so P still finishes the job. 0 = old behaviour.
+     */
+    public static double TRACKING_FEEDFORWARD_POWER = 0.12;
     public static final double POSITION_TOLERANCE_TICKS = 2.0;
     public static final double MOTOR_VELOCITY_FILTER_ALPHA = 0.35;
     /**

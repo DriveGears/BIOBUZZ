@@ -12,6 +12,7 @@ import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.POSITION
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.STATIC_FRICTION_POWER;
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.TICKS_PER_DEGREE;
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.VELOCITY_KD;
+import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.TRACKING_FEEDFORWARD_POWER;
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.VISUAL_READY_MAX_AGE_MS;
 
 import com.qualcomm.robotcore.hardware.DcMotorEx;
@@ -50,7 +51,7 @@ public final class TurretMotorControl {
     private boolean targetWrapped;
     private double dbgVisionMotionDeltaDeg;
     private double dbgRequestedTargetTicks;
-    private double dbgP, dbgD, dbgStiction, dbgScale, dbgRawPower;
+    private double dbgP, dbgD, dbgStiction, dbgScale, dbgRawPower, dbgFeedforward;
     private double dbgDesiredPower;
     private boolean dbgSaturated;
 
@@ -143,7 +144,7 @@ public final class TurretMotorControl {
         if (targetClamped) targetVelocityTicksPerSecond = 0;
         double positionError = controlTargetTicks - currentTicks;
 
-        dbgP = dbgD = dbgStiction = dbgRawPower = dbgDesiredPower = 0;
+        dbgP = dbgD = dbgStiction = dbgRawPower = dbgDesiredPower = dbgFeedforward = 0;
         dbgScale = 1;
         dbgSaturated = false;
         boolean stallSafetyHolding = stallGuard.update(positionError, controlTargetTicks,
@@ -158,10 +159,12 @@ public final class TurretMotorControl {
                     POSITION_KP,
                     VELOCITY_KD,
                     STATIC_FRICTION_POWER,
-                    POSITION_TOLERANCE_TICKS);
+                    POSITION_TOLERANCE_TICKS,
+                    TRACKING_FEEDFORWARD_POWER);
             dbgP = output.proportional;
             dbgD = output.damping;
             dbgStiction = output.staticFriction;
+            dbgFeedforward = output.feedforward;
             dbgRawPower = output.power;
             appliedPower = MOTOR_DIRECTION_SIGN * output.power;
         }
@@ -177,7 +180,7 @@ public final class TurretMotorControl {
         targetTicksInitialized = false;
         softLimits.clearBlindSectorHold();
         stallGuard.reset();
-        dbgP = dbgD = dbgStiction = dbgRawPower = 0;
+        dbgP = dbgD = dbgStiction = dbgRawPower = dbgFeedforward = 0;
         dbgDesiredPower = manualPower;
         dbgScale = 1;
         appliedPower = SoftLimits.limitPower(manualPower, currentTicks);
@@ -247,6 +250,7 @@ public final class TurretMotorControl {
     public double getP() { return dbgP; }
     public double getD() { return dbgD; }
     public double getStiction() { return dbgStiction; }
+    public double getFeedforward() { return dbgFeedforward; }
     public double getScale() { return dbgScale; }
     public double getRawPower() { return dbgRawPower; }
     public double getDesiredPower() { return dbgDesiredPower; }

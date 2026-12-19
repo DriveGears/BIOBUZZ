@@ -37,6 +37,7 @@ public final class TurretConfigSnapshot {
         m.put("turret.BANK_AIM_SWITCH_HOLD_MS", String.valueOf(BANK_AIM_SWITCH_HOLD_MS));
         m.put("turret.POSITION_KP", String.valueOf(POSITION_KP));
         m.put("turret.VELOCITY_KD", String.valueOf(VELOCITY_KD));
+        m.put("turret.TRACKING_FEEDFORWARD_POWER", String.valueOf(TRACKING_FEEDFORWARD_POWER));
         m.put("turret.STATIC_FRICTION_POWER", String.valueOf(STATIC_FRICTION_POWER));
         m.put("turret.MOTOR_VELOCITY_FILTER_ALPHA",
                 String.valueOf(MOTOR_VELOCITY_FILTER_ALPHA));

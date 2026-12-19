@@ -44,8 +44,9 @@ public final class TurretTelemetry {
         r.put("tur_manual_power", p.motor.getManualPower());
         r.put("tur_p", p.motor.getP());
         r.put("tur_d", p.motor.getD());
-        // Retained as zero-valued columns so older log-analysis sheets still import.
-        r.put("tur_kv", 0);
+        // tur_kv now holds the tracking feedforward power (was always 0).
+        r.put("tur_kv", p.motor.getFeedforward());
+        // Retained as a zero-valued column so older log-analysis sheets still import.
         r.put("tur_i", 0);
         r.put("tur_stiction", p.motor.getStiction());
         r.put("tur_near_stall_hold", p.motor.isStallHolding());
