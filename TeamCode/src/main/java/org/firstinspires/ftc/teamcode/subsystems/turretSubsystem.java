@@ -89,8 +89,9 @@ public class turretSubsystem {
     public static final double MOTOR_DIRECTION_SIGN = 1.0;
 
     /** Encoder safety limits. */
-    public static final int MIN_TURRET_TICKS = -115;
-    public static final int MAX_TURRET_TICKS = 600;
+    // Measured by hand 2026-12-18 (20261218_183719_testteleop): safe ends -296 / +716, 25-tick margin.
+    public static final int MIN_TURRET_TICKS = -270;
+    public static final int MAX_TURRET_TICKS = 690;
     /** A true relative-position overrun stops all power until the turret is safely re-zeroed. */
     public static final int HARD_LIMIT_OVERRUN_TICKS = 25;
     public static final double MAX_TURRET_POWER = 0.90;
