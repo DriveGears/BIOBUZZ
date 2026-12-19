@@ -37,7 +37,7 @@ public class turretSubsystem {
     // ========================= VALUES TO CALIBRATE =========================
 
     /** Displayed by the test TeleOp so the deployed tuning profile is verifiable. */
-    public static final String TUNE_VERSION = "v34-no-stiction-in-deadband";
+    public static final String TUNE_VERSION = "v36-ticks-per-deg-2.10";
 
     /** Limelight AprilTag pipeline number. */
     public static final int APRILTAG_PIPELINE = 1;
@@ -79,8 +79,9 @@ public class turretSubsystem {
     /** Optional per-tag heights, in the same order. Empty uses DEFAULT_TAG_HEIGHT_IN. */
     public static final double[] TAG_HEIGHTS_IN = {};
 
-    /** Encoder ticks per degree (System 1 calibrated value). */
-    public static final double TICKS_PER_DEGREE = 1.77;
+    /** Encoder ticks per degree. Measured 2026-12-18 by hand: one full turn = 752/757 ticks
+     *  (20261218_184851_testteleop), returns to 0 with no lost counts. Was 1.77 (16% low). */
+    public static final double TICKS_PER_DEGREE = 2.10;
 
     /** Flip this sign if the turret corrects away from the target. */
     public static final double AIM_DIRECTION_SIGN = 1.0;
