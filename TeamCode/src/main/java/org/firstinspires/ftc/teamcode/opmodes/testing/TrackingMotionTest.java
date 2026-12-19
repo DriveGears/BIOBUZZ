@@ -17,6 +17,7 @@ import java.util.Map;
  * pattern by itself with auto-aim on and the flywheel OFF: strafe left/right past the hive,
  * rotate left/right, first slow then about half match speed (MotionTestPlan.standardPlan()).
  * Every run is identical, so runs can be compared directly. ~60 s, then stops by itself.
+ * The ball-flight lead (SHOT_FLIGHT_TIME_MS) is off during the run and restored after.
  *
  * Needs ~1.5 m clear on both sides. STOP on the Driver Station always stops it; it also stops
  * itself if it goes past its distance/angle limits or odometry fails (MotionTestPlan).
@@ -82,6 +83,12 @@ public class TrackingMotionTest extends LinearOpMode {
         ElapsedTime loopTimer = new ElapsedTime();
         double[] origin = null;
         int lastStep = -2;
+        // This test measures TRACKING only: the ball-flight lead would make the turret
+        // deliberately aim up to ~17 deg off the hive while strafing (20261219_091847).
+        // Off for the run, restored afterwards (it is a static Dashboard setting).
+        double savedFlightTimeMs = turretSubsystem.SHOT_FLIGHT_TIME_MS;
+        turretSubsystem.SHOT_FLIGHT_TIME_MS = 0;
+        rec.event("TEST_FLIGHT_LEAD_OFF was=" + savedFlightTimeMs);
         try {
             while (opModeIsActive()) {
                 robot.beginLoop();
@@ -152,6 +159,7 @@ public class TrackingMotionTest extends LinearOpMode {
                 telemetry.update();
             }
         } finally {
+            turretSubsystem.SHOT_FLIGHT_TIME_MS = savedFlightTimeMs;
             stopAll(robot, turret, rec);
         }
     }
