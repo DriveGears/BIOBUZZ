@@ -37,7 +37,7 @@ public class turretSubsystem {
     // ========================= VALUES TO CALIBRATE =========================
 
     /** Displayed by the test TeleOp so the deployed tuning profile is verifiable. */
-    public static final String TUNE_VERSION = "v36-ticks-per-deg-2.10";
+    public static final String TUNE_VERSION = "v37-lookahead-20ms";
 
     /** Limelight AprilTag pipeline number. */
     public static final int APRILTAG_PIPELINE = 1;
@@ -235,7 +235,9 @@ public class turretSubsystem {
     public static boolean VISION_POSE_FUSION_ENABLED = false;
     /** Trustworthy = seeded and uncertainty below this (in). Stays applied after that. */
     public static double FUSE_TRUST_SIGMA_IN = 4.0;
-    public static double VELOCITY_PREDICTION_LOOKAHEAD_MS = 80.0;
+    // 80 -> 20 (2026-12-18, 20261218_194436_trackmotion): the turret LED the target in turns;
+    // replay predicts turn error p50 2.1 -> 1.3 deg, p90 4.1 -> 3.1. Capture latency is already removed.
+    public static double VELOCITY_PREDICTION_LOOKAHEAD_MS = 20.0;
     public static double VELOCITY_PREDICTION_MAX_LEAD_DEG = 6.0;
     public static final double FUSION_RATE_FILTER_ALPHA = 0.65;
     /* Pinpoint sample guards and pose history length: see OdometryTracker. */
