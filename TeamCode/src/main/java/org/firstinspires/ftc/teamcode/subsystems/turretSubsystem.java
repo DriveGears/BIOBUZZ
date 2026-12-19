@@ -37,7 +37,7 @@ public class turretSubsystem {
     // ========================= VALUES TO CALIBRATE =========================
 
     /** Displayed by the test TeleOp so the deployed tuning profile is verifiable. */
-    public static final String TUNE_VERSION = "v39-shot-flight-lead";
+    public static final String TUNE_VERSION = "v40-shot-flight-300ms";
 
     /** Limelight AprilTag pipeline number. */
     public static final int APRILTAG_PIPELINE = 1;
@@ -248,7 +248,7 @@ public class turretSubsystem {
      * Dashboard while strafing slowly and shooting: balls land on the side the robot is moving
      * towards -> raise it; on the other side -> lower it. Step 50 ms.
      */
-    public static double SHOT_FLIGHT_TIME_MS = 0.0;
+    public static double SHOT_FLIGHT_TIME_MS = 300.0; // first guess; 20261218_200248 missed with 0
     /** Largest flight lead, in degrees (the turret's own lead stays capped separately). */
     public static double SHOT_LEAD_MAX_DEG = 20.0;
     public static double VELOCITY_PREDICTION_MAX_LEAD_DEG = 6.0;
