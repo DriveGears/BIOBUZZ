@@ -37,7 +37,7 @@ public class turretSubsystem {
     // ========================= VALUES TO CALIBRATE =========================
 
     /** Displayed by the test TeleOp so the deployed tuning profile is verifiable. */
-    public static final String TUNE_VERSION = "v38-split-lead-80drive-20turn";
+    public static final String TUNE_VERSION = "v39-shot-flight-lead";
 
     /** Limelight AprilTag pipeline number. */
     public static final int APRILTAG_PIPELINE = 1;
@@ -241,6 +241,16 @@ public class turretSubsystem {
     /** Lead for the part caused by the robot TURNING. 80 ms over-led (turn p50 2.4 deg);
      *  20 ms: p50 1.3, p90 2.7 (motion test 195119). */
     public static double VELOCITY_PREDICTION_TURN_LOOKAHEAD_MS = 20.0;
+    /**
+     * Shoot-on-the-move: the ball's flight time from shooter to hive. While DRIVING, the turret
+     * aims ahead by (how fast the hive appears to slide sideways) x this time, because the ball
+     * keeps the robot's sideways speed. 0 = off (aims straight at the hive). Tune live from FTC
+     * Dashboard while strafing slowly and shooting: balls land on the side the robot is moving
+     * towards -> raise it; on the other side -> lower it. Step 50 ms.
+     */
+    public static double SHOT_FLIGHT_TIME_MS = 0.0;
+    /** Largest flight lead, in degrees (the turret's own lead stays capped separately). */
+    public static double SHOT_LEAD_MAX_DEG = 20.0;
     public static double VELOCITY_PREDICTION_MAX_LEAD_DEG = 6.0;
     public static final double FUSION_RATE_FILTER_ALPHA = 0.65;
     /* Pinpoint sample guards and pose history length: see OdometryTracker. */

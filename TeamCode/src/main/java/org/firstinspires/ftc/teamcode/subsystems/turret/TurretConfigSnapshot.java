@@ -57,6 +57,8 @@ public final class TurretConfigSnapshot {
                 String.valueOf(VELOCITY_PREDICTION_LOOKAHEAD_MS));
         m.put("turret.VELOCITY_PREDICTION_TURN_LOOKAHEAD_MS",
                 String.valueOf(VELOCITY_PREDICTION_TURN_LOOKAHEAD_MS));
+        m.put("turret.SHOT_FLIGHT_TIME_MS", String.valueOf(SHOT_FLIGHT_TIME_MS));
+        m.put("turret.SHOT_LEAD_MAX_DEG", String.valueOf(SHOT_LEAD_MAX_DEG));
         m.put("turret.VELOCITY_PREDICTION_MAX_LEAD_DEG",
                 String.valueOf(VELOCITY_PREDICTION_MAX_LEAD_DEG));
         m.put("turret.MAX_TARGET_RATE_DEG_PER_SEC", String.valueOf(MAX_TARGET_RATE_DEG_PER_SEC));

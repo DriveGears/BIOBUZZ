@@ -15,6 +15,8 @@ import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.TICKS_PE
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.VELOCITY_PREDICTION_ENABLED;
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.VELOCITY_PREDICTION_LOOKAHEAD_MS;
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.VELOCITY_PREDICTION_TURN_LOOKAHEAD_MS;
+import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.SHOT_FLIGHT_TIME_MS;
+import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.SHOT_LEAD_MAX_DEG;
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.VELOCITY_PREDICTION_MAX_LEAD_DEG;
 
 import org.firstinspires.ftc.teamcode.hardware.OdometryConfig;
@@ -49,6 +51,8 @@ public final class FieldTargetFusion {
     private double predictionLeadDeg;
     /** Filtered part of rateDps caused by driving; the rest is turning. */
     private double translationRateDps;
+    /** Part of predictionLeadDeg that aims for the ball's flight (SHOT_FLIGHT_TIME_MS). */
+    private double shotLeadDeg;
     private long poseHistoryMisses;
 
     public FieldTargetFusion(OdometryTracker odometry, MotionDetector motion, BankAim bankAim,
@@ -242,6 +246,7 @@ public final class FieldTargetFusion {
         }
 
         predictionLeadDeg = 0;
+        shotLeadDeg = 0;
         if (VELOCITY_PREDICTION_ENABLED && odometryMotionActive) {
             // Driving and turning need different leads (Turret Tracking Motion Test 2026-12-18):
             // strafes lagged at 20 ms but were centred at 80 ms; turns over-led at 80 ms.
@@ -252,6 +257,13 @@ public final class FieldTargetFusion {
                     translationRateDps * lookaheadS + turnRateDps * turnLookaheadS,
                     -Math.abs(VELOCITY_PREDICTION_MAX_LEAD_DEG),
                     Math.abs(VELOCITY_PREDICTION_MAX_LEAD_DEG));
+            // Shoot-on-the-move: the ball keeps the robot's sideways speed, so aim at where the
+            // hive appears to be heading by the ball's flight time. Only DRIVING moves the
+            // ball sideways (turning in place does not), so only the translation part counts.
+            shotLeadDeg = TurretMath.clamp(
+                    translationRateDps * Math.max(0, SHOT_FLIGHT_TIME_MS) / 1000.0,
+                    -Math.abs(SHOT_LEAD_MAX_DEG), Math.abs(SHOT_LEAD_MAX_DEG));
+            predictionLeadDeg += shotLeadDeg;
         }
         targetTicks = AIM_DIRECTION_SIGN
                 * (aimCalibration.calibratedBearingDeg(bearingDeg + predictionLeadDeg)
@@ -290,5 +302,6 @@ public final class FieldTargetFusion {
     public double getMinusMeasTicks() { return minusMeasTicks; }
     public double getRateDps() { return rateDps; }
     public double getPredictionLeadDeg() { return predictionLeadDeg; }
+    public double getShotLeadDeg() { return shotLeadDeg; }
     public long getPoseHistoryMisses() { return poseHistoryMisses; }
 }

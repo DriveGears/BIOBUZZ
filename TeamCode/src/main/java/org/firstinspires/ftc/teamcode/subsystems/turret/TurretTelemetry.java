@@ -143,6 +143,7 @@ public final class TurretTelemetry {
         r.put("fus_minus_setpoint_ticks", p.fusion.isValid() ? p.fusion.getTargetTicks() - p.motor.getTargetTicks() : Double.NaN);
         r.put("fus_rate_dps", p.fusion.getRateDps());
         r.put("fus_prediction_lead_deg", p.fusion.getPredictionLeadDeg());
+        r.put("tur_shot_lead_deg", p.fusion.getShotLeadDeg());
         r.put("landmark_active", p.landmarks.isActive());
         r.put("landmark_source_cluster", p.landmarks.getSourceClusterFirstId());
         r.put("landmark_stable_frames", p.landmarks.getStableFrames());
