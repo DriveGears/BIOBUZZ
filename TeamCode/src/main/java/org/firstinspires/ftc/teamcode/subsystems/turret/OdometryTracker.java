@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.subsystems.turret;
 
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.ODOMETRY_FORWARD_SIGN;
+import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.ODOMETRY_FIELD_VELOCITY_CONVERSION_ENABLED;
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.ODOMETRY_FUSION_ENABLED;
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.ODOMETRY_HEADING_SIGN;
 import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.ODOMETRY_LEFT_SIGN;
@@ -42,6 +43,9 @@ public final class OdometryTracker {
 
     private double forwardVelocityInPerSec;
     private double leftVelocityInPerSec;
+    private double rawFieldVelocityXInPerSec;
+    private double rawFieldVelocityYInPerSec;
+    private boolean fieldVelocityConversionApplied;
     private double headingRateRadPerSec;
     private double fieldXIn;
     private double fieldYIn;
@@ -122,17 +126,18 @@ public final class OdometryTracker {
         lastGoodReadMs = readStartMs;
         lastGoodOdoMs = readStartMs;
 
-        double forwardVelocity = robot.odo.getVelX(DistanceUnit.INCH);
-        double leftVelocity = robot.odo.getVelY(DistanceUnit.INCH);
+        rawFieldVelocityXInPerSec = robot.odo.getVelX(DistanceUnit.INCH);
+        rawFieldVelocityYInPerSec = robot.odo.getVelY(DistanceUnit.INCH);
         double headingRateDegPerSec = robot.odo.getHeadingVelocity(
                 UnnormalizedAngleUnit.DEGREES);
         double fieldX = robot.odo.getPosX(DistanceUnit.INCH);
         double fieldY = robot.odo.getPosY(DistanceUnit.INCH);
         double headingRad = rawHeadingRad;
 
-        rateValid = Double.isFinite(forwardVelocity)
-                && Double.isFinite(leftVelocity)
-                && Double.isFinite(headingRateDegPerSec);
+        rateValid = Double.isFinite(rawFieldVelocityXInPerSec)
+                && Double.isFinite(rawFieldVelocityYInPerSec)
+                && Double.isFinite(headingRateDegPerSec)
+                && Double.isFinite(headingRad);
         poseValid = Double.isFinite(fieldX)
                 && Double.isFinite(fieldY)
                 && Double.isFinite(headingRad);
@@ -149,11 +154,16 @@ public final class OdometryTracker {
         }
         if (!rateValid) return resynced;
 
-        // Pinpoint X/Y velocity is already robot-relative: X forward, Y left.
-        forwardVelocityInPerSec = ODOMETRY_FORWARD_SIGN * forwardVelocity;
-        leftVelocityInPerSec = ODOMETRY_LEFT_SIGN * leftVelocity;
+        fieldVelocityConversionApplied = ODOMETRY_FIELD_VELOCITY_CONVERSION_ENABLED;
+        double[] robotVelocity = fieldVelocityConversionApplied
+                ? TurretMath.fieldVelocityToRobot(rawFieldVelocityXInPerSec, rawFieldVelocityYInPerSec, headingRad)
+                : new double[]{rawFieldVelocityXInPerSec, rawFieldVelocityYInPerSec};
+        forwardVelocityInPerSec = ODOMETRY_FORWARD_SIGN * robotVelocity[0];
+        leftVelocityInPerSec = ODOMETRY_LEFT_SIGN * robotVelocity[1];
         headingRateRadPerSec = ODOMETRY_HEADING_SIGN
                 * Math.toRadians(headingRateDegPerSec);
+        rateValid = Double.isFinite(forwardVelocityInPerSec) && Double.isFinite(leftVelocityInPerSec)
+                && Double.isFinite(headingRateRadPerSec);
         return resynced;
     }
 
@@ -226,6 +236,9 @@ public final class OdometryTracker {
     public double getFieldHeadingRad() { return fieldHeadingRad; }
     public double getForwardVelocityInPerSec() { return forwardVelocityInPerSec; }
     public double getLeftVelocityInPerSec() { return leftVelocityInPerSec; }
+    public double getRawFieldVelocityXInPerSec() { return rawFieldVelocityXInPerSec; }
+    public double getRawFieldVelocityYInPerSec() { return rawFieldVelocityYInPerSec; }
+    public boolean isFieldVelocityConversionApplied() { return fieldVelocityConversionApplied; }
     public double getHeadingRateRadPerSec() { return headingRateRadPerSec; }
     public boolean isRateValid() { return rateValid; }
     public boolean isPoseValid() { return poseValid; }

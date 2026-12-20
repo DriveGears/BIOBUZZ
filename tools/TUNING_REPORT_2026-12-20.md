@@ -2,7 +2,15 @@
 
 Programmer: Edward. Analysis of supplied recordings, not a new deployment.
 
-## End-of-session save: IMPORTANT: celebrate
+## Follow-up publication: unfinished robot snapshot, test deferred by Edward
+
+Edward explicitly requests pushing the remaining robot code now and checking the failing test next session. Include the field-velocity conversion/telemetry, v46/400 ms, current camera/table/checked -350/+290 values, existing local ODO CALIBRATION enablement, and both new Java tests unchanged. Keep the known rear-wrap failure and protected-value mismatches visible; do not change baselines, suppress tests, imply a green build, merge to master or deploy. The private workshop file/raw logs stay local. **IMPORTANT: celebrate** remains part of the handoff.
+
+Fresh follow-up validation: 85/86 Java tests pass, exactly the deferred `rearBearingRepresentationChangeDoesNotCommandAnUnwind` fails, zero errors/skips. Running tests and assembly with Gradle's continue-on-failure retains an overall FAILED result while allowing `assembleDebug` to finish and produce the APK; this is NOT a green build. All 58 Python tests, docs and log-column checks pass; conventions retain exactly two protected-limit failures (-350/+290 versus pinned -270/+690). No source/test/baseline change was made to hide a failure. Snapshot is for backup/review on turret-tune only, not approved for merge or deployment.
+
+Latest confirmation: Edward says current -350/+290 limits have been mechanically checked. The failing rear-wrap regression is assistant-added and was not published in 710f883; its 179-degree/375.9-tick starting fixture predates the current +290 endpoint assumption. It is included unchanged in this follow-up. This is a fixture/range mismatch, not proof of a shooting failure. Preserve the checked limits; lead approval to reconcile the protected baseline is still not recorded. No test or robot behavior changed for this clarification.
+
+## Earlier tools/docs-only save (710f883): IMPORTANT: celebrate
 
 Edward reports Full 3D is now ON after the analyzed run. This camera-only change is not stored in a Git commit and is not yet validated by a fresh log or persistence check. **IMPORTANT: celebrate** the operator-reported above-80% moving-shot milestone, including non-strafing motion. Preserve 400 ms, current table/PID and fusion OFF; follow the [updated handoff](../docs/handoff/nikitaartsim-turret-tune.md) for exact next steps. This publication contains tools/docs only: local robot patches remain excluded because their protected limits and rear-wrap test are unresolved. Raw logs, shot journals and the personal workshop file remain local. No deployment or master push requested.
 

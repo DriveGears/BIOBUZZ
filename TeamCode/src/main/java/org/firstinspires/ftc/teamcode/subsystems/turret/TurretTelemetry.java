@@ -156,6 +156,10 @@ public final class TurretTelemetry {
         r.put("odo_heading_deg", Math.toDegrees(p.odometry.getFieldHeadingRad()));
         r.put("odo_vfwd", p.odometry.getForwardVelocityInPerSec());
         r.put("odo_vleft", p.odometry.getLeftVelocityInPerSec());
+        r.put("odo_field_vx", p.odometry.getRawFieldVelocityXInPerSec());
+        r.put("odo_field_vy", p.odometry.getRawFieldVelocityYInPerSec());
+        r.put("odo_velocity_frame_rotated", p.odometry.isFieldVelocityConversionApplied());
+        r.put("odo_rate_valid", p.odometry.isRateValid());
         r.put("odo_heading_rate", Math.toDegrees(p.odometry.getHeadingRateRadPerSec()));
         r.put("odo_speed", p.motion.getSpeedInPerSec());
         r.put("robot_stopped", p.motion.isStopped());

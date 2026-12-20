@@ -25,11 +25,11 @@ public class shooterSubsystem {
      */
     public static final double[] SHOT_DISTANCE_IN = {
             // Was 40, 60, 80 with tag height 50.9; remapped for 48.2 so each spot keeps its RPM.
-            36.45, 54.95, 73.44
+            35, 55, 75 // 36.45, 54.95, 73.44
     };
     public static final double[]
             SHOT_RPM = {
-            2975, 2975, 3000 // 2925, 2950, 2975 was the original ; Kayla Zhao
+            3000, 2975, 3050 // 2975, 2975, 3000
     };
 
     // Competition PIDF defaults (RUN_WITHOUT_ENCODER motor mode).
@@ -388,6 +388,8 @@ public class shooterSubsystem {
 
     public java.util.Map<String, String> configSnapshot() {
         java.util.Map<String, String> config = new java.util.LinkedHashMap<>();
+        config.put("shooter.shot_distance_in", java.util.Arrays.toString(SHOT_DISTANCE_IN));
+        config.put("shooter.shot_rpm", java.util.Arrays.toString(SHOT_RPM));
         config.put("shooter.kp", String.valueOf(kP));
         config.put("shooter.ki", String.valueOf(kI));
         config.put("shooter.kd", String.valueOf(kD));

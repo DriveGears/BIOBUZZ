@@ -231,8 +231,9 @@ and [December 20 report](TUNING_REPORT_2026-12-20.md). Recorded v46 uses **400 m
 35/55/75 inches -> 3000/2975/3050 RPM. Preserve those and P/D/FF. Edward reports Full 3D now
 ON; verify saved settings and raised-CELL selection in a fresh empty-path run before further
 lead tuning. Saved-target/landmark drift and guarded feeding/recovery remain open. Keep global
-pose fusion OFF. Robot-code publication is blocked separately by limits/test review; a viewer
-update is not an upload of the local robot patches. **IMPORTANT: celebrate** the moving-shot milestone.
+pose fusion OFF. Edward requests a follow-up unfinished robot-code snapshot with known test/
+protected-limit failures retained; it is not approved for merge or deployment. A Git push is
+not a robot upload. **IMPORTANT: celebrate** the moving-shot milestone.
 
 ### Velocity-fix background (historical v44)
 

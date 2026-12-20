@@ -19,6 +19,19 @@ public final class TurretMath {
         return Math.max(min, Math.min(max, value));
     }
 
+    public static double[] fieldVelocityToRobot(double fieldXInPerSec, double fieldYInPerSec,
+                                                double headingRad) {
+        if (!Double.isFinite(fieldXInPerSec) || !Double.isFinite(fieldYInPerSec)
+                || !Double.isFinite(headingRad)) {
+            return new double[]{Double.NaN, Double.NaN};
+        }
+        double cosine = Math.cos(headingRad);
+        double sine = Math.sin(headingRad);
+        return new double[]{
+                fieldXInPerSec * cosine + fieldYInPerSec * sine,
+                -fieldXInPerSec * sine + fieldYInPerSec * cosine};
+    }
+
     /** Field position of the turret axis for a given robot pose {x, y, headingRad}. */
     public static double[] pivotOf(double[] pose) {
         double c = Math.cos(pose[2]), s = Math.sin(pose[2]);

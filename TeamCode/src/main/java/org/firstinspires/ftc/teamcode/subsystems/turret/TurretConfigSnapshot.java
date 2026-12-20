@@ -47,6 +47,8 @@ public final class TurretConfigSnapshot {
                 String.valueOf(FUSION_RATE_FILTER_ALPHA));
         m.put("turret.VISUAL_READY_MAX_AGE_MS", String.valueOf(VISUAL_READY_MAX_AGE_MS));
         m.put("turret.ODOMETRY_FUSION_ENABLED", String.valueOf(ODOMETRY_FUSION_ENABLED));
+        m.put("turret.ODOMETRY_FIELD_VELOCITY_CONVERSION_ENABLED",
+                String.valueOf(ODOMETRY_FIELD_VELOCITY_CONVERSION_ENABLED));
         m.put("turret.POSITION_TOLERANCE_TICKS", String.valueOf(POSITION_TOLERANCE_TICKS));
         m.put("turret.TX_MEDIAN_WINDOW", String.valueOf(TX_MEDIAN_WINDOW));
         m.put("turret.LANDMARK_ASSIST_ENABLED", String.valueOf(LANDMARK_ASSIST_ENABLED));

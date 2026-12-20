@@ -5,6 +5,19 @@ Updated: 2026-12-20 by Edward (with Codex).
 Edward reports above 80% scoring on the successful setup. This is a real milestone, not a
 counted acceptance test or proof that fusion/multiple-ball shooting is finished.
 
+## Publication status: unfinished robot-code snapshot
+
+Edward explicitly requests publishing the remaining code now and deferring the failing test
+until next session. This follow-up includes the robot patches, both new Java tests unchanged,
+and the existing local enablement of ODO CALIBRATION. The known test failure and protected-limit
+mismatches remain visible; no checks/baselines are disabled or changed. This is a branch backup
+for continued work, NOT ready for merge or deployment. No master push or robot upload.
+
+Fresh validation: APK assembly completes, but the combined build remains FAILED: 85/86 Java
+tests pass, one deferred rear-wrap failure, zero errors/skips. All 58 Python tests, docs and
+log columns pass. Conventions still fail on the two pinned-limit mismatches. These failures
+are retained for next session, not waived as deployment approval.
+
 ## Goal
 
 Preserve the successful moving-shot setup, verify raised-CELL selection with Full 3D restored,
@@ -17,9 +30,9 @@ then resolve saved-target drift, feed/recovery behavior and reliable moving mult
   Notes do not modify raw CSVs or detect/count ball exits. Five-second telemetry watchdog,
   reconnect attempts and stale-note warnings have offline tests; live recovery is not proven.
   See [viewer instructions](../../tools/POSE_VIEWER.md).
-- Local robot work: field-to-body velocity conversion with rollback flag/telemetry, flight
+- Robot work in this follow-up snapshot: field-to-body velocity conversion with rollback flag/telemetry, flight
   trial 600 -> 450 -> 400 ms, and recording of shooter-table arrays. Preserve current local
-  edits; this tools/docs publication does NOT publish those robot-code patches.
+  values; the earlier tools/docs commit 710f883 did not include these patches.
 - Recorded running setup: `20261220_154210` and recovered `20261220_163601` confirm dirty/local
   `v46-flight400-trial`, flight 400 ms, P=0.032/D=0.003/tracking FF=0.12, field-velocity conversion
   ON, global pose fusion OFF, and table 35/55/75 in -> 3000/2975/3050 RPM. Not a fitted optimum.
@@ -80,18 +93,19 @@ then resolve saved-target drift, feed/recovery behavior and reliable moving mult
 
 ## Open questions / blockers
 
-- Full local robot-code validation is NOT green: protected limits are -350/+290 versus
-  pinned -270/+690. Earlier mechanical confirmation of +750 used a different range/zero and
-  does not approve these endpoints. Verify current endpoints and obtain lead baseline review;
-  never expand stops or edit the protected baseline just to pass a check.
+- Edward now confirms current -350/+290 limits have been mechanically checked. Full local
+  validation still differs from pinned -270/+690; lead baseline approval is not yet recorded.
+  Preserve the checked limits; never expand stops or change the baseline just to pass a check.
 - Latest local Java result was 85/86 passing. The new rear-wrap test starts at 375.9 ticks,
-  outside the current +290 endpoint. Resolve the range/test-assumption conflict legitimately;
+  outside the current +290 endpoint. Edward asks to defer it until next session. Before any
+  merge/deployment, resolve the range/test-assumption conflict legitimately;
   no test removal, skipping, weakening or automatic restoration of old stops.
+  This assistant-added regression was not in qualifier code or 710f883; it is included unchanged now.
 - Tools/docs publication passes 58 Python tests, 77 unchanged committed Java tests, APK build,
   conventions/docs/lint-fixture/log-column checks in an exact staged-scope detached checkout.
-  This is NOT validation of excluded v46 patches. Blocked robot edits, two new Java tests and
-  the unrelated OdometryCalibration edit stay local, additionally backed up under ignored
-  `logs/unpublished-robot-backup-20261220-180837/`. No deploy requested.
+  Those earlier tools/docs checks do NOT validate this unfinished v46 snapshot. Robot edits,
+  both new Java tests and the OdometryCalibration enablement are included now, with an older
+  local backup under ignored `logs/unpublished-robot-backup-20261220-180837/`. No deploy requested.
 - Audience-corner notes have y about 129-133 while the map labels audience y=0. Confirm wall
   names/tag IDs and measured center/heading before ranking raw/fused/vision absolute accuracy.
   Practice map differs from official layout; far-side order/geometry still needs surveying.
@@ -108,7 +122,7 @@ then resolve saved-target drift, feed/recovery behavior and reliable moving mult
 
 Latest reviewed installed-build evidence: main-run config `nikitaartsim/turret-tune@dafccd2`,
 dirty/local, build time 2026-12-20 16:53, v46/400 ms. This is log evidence, not a fresh install
-or a claim that the tools/docs commit represents the installed robot binary.
+or a claim that either new branch commit represents an installed robot binary.
 
 Current local/recorded values: limits -350/+290, 2.10 ticks/degree, camera height 16 in and
 upward pitch 38 degrees, global pose fusion OFF. Saved-CELL odometry fallback and landmark

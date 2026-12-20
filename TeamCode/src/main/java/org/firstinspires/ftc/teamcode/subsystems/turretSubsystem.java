@@ -37,7 +37,7 @@ public class turretSubsystem {
     // ========================= VALUES TO CALIBRATE =========================
 
     /** Displayed by the test TeleOp so the deployed tuning profile is verifiable. */
-    public static final String TUNE_VERSION = "v43-tracking-feedforward";
+    public static final String TUNE_VERSION = "v46-flight400-trial";
 
     /** Limelight AprilTag pipeline number. */
     public static final int APRILTAG_PIPELINE = 1;
@@ -91,8 +91,8 @@ public class turretSubsystem {
 
     /** Encoder safety limits. */
     // Measured by hand 2026-12-18 (20261218_183719_testteleop): safe ends -296 / +716, 25-tick margin.
-    public static final int MIN_TURRET_TICKS = -270;
-    public static final int MAX_TURRET_TICKS = 690;
+    public static final int MIN_TURRET_TICKS = -350;
+    public static final int MAX_TURRET_TICKS = 290;
     /** A true relative-position overrun stops all power until the turret is safely re-zeroed. */
     public static final int HARD_LIMIT_OVERRUN_TICKS = 25;
     public static final double MAX_TURRET_POWER = 0.90;
@@ -105,9 +105,9 @@ public class turretSubsystem {
      * Pitch is positive UP from horizontal; it is the Limelight mount angle, not the
      * 30-degree HIVE tag-plane angle.
      */
-    public static double CAMERA_HEIGHT_IN = 15.0;
+    public static double CAMERA_HEIGHT_IN = 16.0;
     public static double DEFAULT_TAG_HEIGHT_IN = 48.2; // measured 12-17 (20261217_135620, 469 frames); was 50.9
-    public static double CAMERA_UP_ANGLE_DEG = 35;
+    public static double CAMERA_UP_ANGLE_DEG = 38.0;
     /**
      * True when the Limelight is rolled 180 degrees around its optical axis.
      * Limelight stream rotation is display-only, so the 2D tx and ty values must be
@@ -239,7 +239,7 @@ public class turretSubsystem {
      * ones by ~28 in, and a wrong turret zero rotates every camera direction. Turn on only for
      * tests after those are fixed (docs/handoff/emil-vision-odom.md).
      */
-    public static boolean VISION_POSE_FUSION_ENABLED = false;
+    public static boolean VISION_POSE_FUSION_ENABLED = false; // false
     /** Trustworthy = seeded and uncertainty below this (in). Stays applied after that. */
     public static double FUSE_TRUST_SIGMA_IN = 4.0;
     /** Lead for the part of the target's motion caused by DRIVING (strafe/forward). 80 ms kept
@@ -255,7 +255,7 @@ public class turretSubsystem {
      * Dashboard while strafing slowly and shooting: balls land on the side the robot is moving
      * towards -> raise it; on the other side -> lower it. Step 50 ms.
      */
-    public static double SHOT_FLIGHT_TIME_MS = 600.0; // 0: missed, 300: still slightly toward driving direction (200848)
+    public static double SHOT_FLIGHT_TIME_MS = 400.0;
     /** Largest flight lead, in degrees (the turret's own lead stays capped separately). */
     public static double SHOT_LEAD_MAX_DEG = 30.0;
     public static double VELOCITY_PREDICTION_MAX_LEAD_DEG = 6.0;
@@ -276,6 +276,8 @@ public class turretSubsystem {
      * freeing ~3 ms/loop on average.
      */
     public static final int ODOMETRY_READ_EVERY_N_LOOPS = 2;
+
+    public static boolean ODOMETRY_FIELD_VELOCITY_CONVERSION_ENABLED = true;
 
     /** Odometry sign settings. */
     public static final double ODOMETRY_FORWARD_SIGN = 1.0;
