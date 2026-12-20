@@ -56,7 +56,6 @@ public abstract class TwoTipAuto extends OpMode {
     protected Pose getFlowerLineupPose() { return poseFactory.of(7.6, 58.0, 195.3); }
     protected Pose getFlowerPose() { return poseFactory.of(3.0, 55.9, 189.5); }
     protected Pose getShoot2Pose() { return poseFactory.of(29.0, 125.0, 81.1); }
-//    protected Pose getShoot2Pose() { return poseFactory.of(29.0, 125.0, 81.1); }
     protected Pose getFlower2LineupPose() { return poseFactory.of(34.98, 128.0, 81.1); }
     protected Pose getFlowerPose2() { return poseFactory.of(32.1, 131, 80.04); }
 

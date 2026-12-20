@@ -6,14 +6,13 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.pedropathing.follower.Follower;
 import org.firstinspires.ftc.teamcode.PedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.hardware.Hardware;
-import org.firstinspires.ftc.teamcode.subsystems.turretSubsystem;
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
 
-import static com.pedropathing.api.Paths.line;
+import static com.pedropathing.api.Paths.curve;
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
 import static com.pedropathing.ivy.commands.Commands.instant;
@@ -26,12 +25,16 @@ public class UpwardCellSideParkAuto extends OpMode {
     private Hardware robot;
     private final ElapsedTime loopTimer = new ElapsedTime();
     private final PoseFactory poseFactory = PoseFactory.degrees();
-    private final Pose startPose = poseFactory.of(0, 0, 0);
-    private final Pose parkPose = poseFactory.of(2.0, 121.2, 359.7); //wallside
+
+    private Pose getStartPose() { return poseFactory.of(49, 7.3, 90); }
+    private Pose getControlPose1() { return poseFactory.of(0, 0, 0); }
+    private Pose getControlPose2() { return poseFactory.of(0, 0, 0); }
+    private Pose getparkPose() { return poseFactory.of(2.0, 121.2, 359.7); } //wallside
 
     // Path methods
     private Path startToPark() {
-        return line(startPose, parkPose).linear(startPose, parkPose);
+        return curve(getStartPose(), getControlPose1(), getControlPose2(), getparkPose())
+                .linear(getStartPose(), getparkPose());
     }
 
     private Command autoRoutine() {
@@ -49,7 +52,7 @@ public class UpwardCellSideParkAuto extends OpMode {
         Hardware.resetInstance();
         robot = Hardware.getInstance(hardwareMap);
         follower = Constants.create(hardwareMap);
-        follower.setPose(startPose);
+        follower.setPose(getStartPose());
         follower.update();
         loopTimer.reset();
         telemetry.addData("X", follower.pose().x());
@@ -75,7 +78,6 @@ public class UpwardCellSideParkAuto extends OpMode {
 
     @Override
     public void loop() {
-        double dtSeconds = loopTimer.seconds();
         loopTimer.reset();
 
         Scheduler.execute();
