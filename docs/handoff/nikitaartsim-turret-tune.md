@@ -1,59 +1,123 @@
 # Handoff: nikitaartsim/turret-tune
-Updated: 2026-12-18 21:05 by Nikita (with Claude). Based on emil/vision-odom (draft PR #8), so it
-includes Emil's vision localization (fusion OFF by default).
+Updated: 2026-12-20 by Edward (with Codex).
 
-## Workshop update: 2026-12-19 (findings only; no behavior changes)
-
-- **NEW PRIORITY from `20261219_171014_teleop`: pause shooting/lead tuning and inspect shooter loading/power.** Targets stay 2975-2987.236 RPM, but output is full for about 105.6 s; about 82.2 s have command >2900, actual <2000 and power >=0.99, all with forward transfer OFF. Intake remains ON in representative samples. Around 100 s: command 2975, actual ~1029, power 1, current ~6.77 A, turret -67. Around 112 s after returning toward forward: actual ~2914, power ~0.65, current ~1.79 A, turret -12. Other severe intervals also occur at negative turret angles. Strong association with load/interference/ball pressure; not proof of physical cause. Some voltage dips into 9.x V also require battery/connection checks. Do not increase gains/RPM or leave it laboring at full output.
-- Power OFF, clear balls safely and inspect flywheel/hood/belt/bearings, turret-to-base interference and wiring with build lead. After inspection, briefly use Shooter RPM Tester at fixed 2975, empty robot, intake/feed OFF, no driving/turret motion; STOP immediately if it labors. Compare suspect angles only if mechanically safe, repositioning with power OFF. First feed begins ~17.42 s at ~2829 RPM, readiness false, lasts ~1.03 s: cadence/indexing needs later work. User's motion-direction misses suggest a future 600 -> 650 ms lead trial, but defer until RPM holds and clean single shots return. Full evidence and superseding next steps are at the top of the personal runbook; no behavior changes or uploads made.
-- Latest `20261219_163750_teleop` review: 7,956 rows / 126.6 s, pose corrections/shooter/feed OFF, limits -80/690, no clamp/hard-limit flags. Median vision/odometry disagreement is 1.69 in for inferred both-near-up frames; near the red/blue state transitions at 92.49/95.09 s, per-tag spread briefly reaches a group median 30.62 in; inferred both-far-up frames have 6.47 in disagreement and 2.24 in spread. Positions/tags also changed: not measured true error or a controlled tip comparison. Verify whether both physical HIVEs actually changed. Repeat a stationary, fixed-turret before/after tip of ONE HIVE and record both actual states/tip times. Keep fusion OFF and do not tune trust to hide bias.
-- One `FAULT_BAD_READ` at about 126.67 s near STOP: investigate if repeated before faster motion. Latest run contains no shots and cannot tune flywheel recovery or flight time. Full 3D remains unverified by camera screenshots/export; Java config does not record that setting.
-- **TODO: re-enable/verify Full 3D on the replacement Limelight, Pipeline 1 -> Advanced.** Save/export camera settings and verify persistence after a normal power cycle. Emil recorded marker size 82.55 mm, downscale 1.5, Full 3D Yes, camera robot-pose fields zero. Confirm actual tag size/setup; a Git commit does not configure the camera.
-- User reports shooter range pairs actual/reported about 55/33, 60/40 and 84/60 inches, low shots, and displaced red/pink position trails in the Python viewer. Horizontal versus slanted tape measurement and tag versus opening endpoints are not yet established. Do not add a fixed offset or assume enabling 3D fixes angle-based range/localization.
-- Keep applied vision pose fusion OFF. Viewer dots are successive current vision position estimates, not future-position predictions. Verify configured starting pose (56,8,0), camera geometry, HIVE states/map and turret zero; isolate stationary turret sweep, straight displacement and small chassis turns before changing lookahead/filter trust.
-- Current local source minimum/maximum is -80/690; supplied logs used -30/690. Verify installed settings and physical safety; do not widen travel automatically. Earlier installed-revision/default-flight statements in this historical handoff are not current robot verification.
-- User reports one-ball strafing shots consistent. Remaining target is repeatable other motions and multi-ball bursts, retaining qualifier flywheel PID/table as a baseline. New `20261219_154014_testteleop` log has shooter OFF throughout, so it is not shot/recovery evidence.
-- Protection review: retain limits, power/stall guards, two-tick tolerance and outlier checks. ShotGate is broad bump protection, not RPM/validity/clamp/fault gating. Range freeze lasts throughout continuous feeding and 300 ms afterward to reject shot-corrupted vision; review moving-range handling and RPM-based feed pacing from paired burst logs rather than removing safeguards.
-- **Next test after inspection:** Shooter RPM Tester at fixed 2975 RPM, empty robot, intake OFF (do not press RT), feed OFF (do not press A), no driving; LT toggles flywheel. Test briefly near forward and STOP immediately if it labors. Compare a suspect turret angle only if the build lead judges it safe, repositioning with power OFF. Save matching loop CSV/config/events and record actual turret angle and any rubbing/load observations. Do not continue moving-shot/continuous-burst tests until fixed-RPM holding is healthy. Keep flight time 600 ms during diagnosis; a later 650 ms comparison is a candidate, not a validated fix.
-- This team handoff supersedes the historical next-step suggestion below. The detailed personal workshop runbook stays local and is not required to follow these findings. No behavior edits, uploads or verified hardware fixes were performed for this update; raw logs remain local and are identified by filename for follow-up.
+**IMPORTANT: celebrate.** Shooting while moving is working, including non-strafing motion;
+Edward reports above 80% scoring on the successful setup. This is a real milestone, not a
+counted acceptance test or proof that fusion/multiple-ball shooting is finished.
 
 ## Goal
-Shoot-on-the-move (SOTM): accurate turret tracking while driving, then aim for ball flight.
-Lead's rule for this branch: **don't upload until Nikita says so.** Robot runs `2e0a098`.
+
+Preserve the successful moving-shot setup, verify raised-CELL selection with Full 3D restored,
+then resolve saved-target drift, feed/recovery behavior and reliable moving multi-ball shots.
 
 ## Done (with evidence)
-| Commit | Change | Evidence |
-|---|---|---|
-| 9055480 | No breakaway push inside the 2-tick tolerance | still: 11.5 -> 0 power flips/s, err 1.0 -> 0.3-0.5 deg (141230 vs 1732xx) |
-| d554bc7 | Shooter fast-recovery boost also finishes the spin-up | not yet measured |
-| 8ef9bc5 | Shooter at-speed tolerance 32/50 -> 50/65 RPM (encoder steps are ~43 RPM) | replay of 37 spin-ups; not yet measured live |
-| d57d5a1 | REVERT of 1-tick tolerance (oscillated 7 ticks, 16 flips/s, 180518) | back to steady |
-| 3bbecdf | Soft limits -115/600 -> -270/690 (hand-measured ends -296/+716) | protected values updated |
-| b11b063 | TICKS_PER_DEGREE 1.77 -> 2.10 (full turn by hand = 752/757 ticks, 184851) | |
-| 59941f8, bd3d5be | **Turret Tracking Motion Test** OpMode (drives a fixed pattern itself) | runs complete |
-| d4cd73e | Prediction lead split: driving 80 ms, turning 20 ms | moving err p50 ~1.3, p90 ~3.0 deg (195703) |
-| 2e0a098 | `SHOT_FLIGHT_TIME_MS` flight lead for SOTM, **default 0 = off**, Dashboard-tunable | not yet tuned |
 
-Motion test results (same pattern, |err| p50 / p90 deg):
-
-| Run | strafe slow | strafe med | turn slow | turn med |
-|---|---|---|---|---|
-| 194436 (80 ms all) | 0.54 / 1.79 | 1.04 / 2.62 | 2.42 / 4.14 | 1.51 / 4.15 |
-| 195119 (20 ms all) | 2.28 / 3.71 | 2.43 / 4.17 | 1.30 / 2.73 | 1.50 / 3.22 |
-| 195703 (split) | 1.09 / 2.25 | 1.52 / 3.67 | 1.19 / 2.74 | 1.37 / 3.46 |
-
-## Known problems
-1. **Shakes/overshoots when turned far around (300+ ticks)**; clean near forward. At 378 ticks it sat
-   8 ticks short with 0.29 power. Likely cable/belt drag: check by hand (robot off). Lead hasn't checked yet.
-2. **Still error ~0.8 deg** = the 2-tick tolerance (0.95 deg). 1 tick oscillated (vision noise while
-   moving). Idea: once stopped >250 ms, one small correction toward the averaged still-frame target.
-   The stall guard can also hold it 3 ticks off (195119 start).
-3. **Aim offset** ("too far left") was measured before the 2.10 gearing fix: re-trim
-   AIM_OFFSET_DEG in the turret test.
-4. Shooter changes d554bc7/8ef9bc5 are unmeasured (watch overshoot after spin-up).
+- Viewer/tools: Simple/Advanced modes, tag/state overlays, saved/actual/commanded aim rays,
+  legend, formatted telemetry, RPM percentage bar, replay slider/speeds and shot-note JSONL.
+  Notes do not modify raw CSVs or detect/count ball exits. Five-second telemetry watchdog,
+  reconnect attempts and stale-note warnings have offline tests; live recovery is not proven.
+  See [viewer instructions](../../tools/POSE_VIEWER.md).
+- Local robot work: field-to-body velocity conversion with rollback flag/telemetry, flight
+  trial 600 -> 450 -> 400 ms, and recording of shooter-table arrays. Preserve current local
+  edits; this tools/docs publication does NOT publish those robot-code patches.
+- Recorded running setup: `20261220_154210` and recovered `20261220_163601` confirm dirty/local
+  `v46-flight400-trial`, flight 400 ms, P=0.032/D=0.003/tracking FF=0.12, field-velocity conversion
+  ON, global pose fusion OFF, and table 35/55/75 in -> 3000/2975/3050 RPM. Not a fitted optimum.
+- Recovered the missing main run directly from the connected Control Hub into ignored local
+  `logs/hub/20261220_163601_teleop_*`: 337.158 s, 19,833 rows, 17 MB CSV plus config/events.
+  Originals remain on the Hub. Four corner notes and two shot-note snapshots match it;
+  laptop timestamps/manual release estimates are not exact ball-exit times. The supplied
+  164140/164211 files are later 8.6/21.8-second sessions, NOT the main test.
+- Main-run vision/odometry disagreement: 5,729 fresh estimates, median 3.96 in, p95 19.11 in.
+  Logged near/far estimates differ by median 7.49 in, with large outliers: not a constant
+  28-inch split, but NOT fusion-ready or independently surveyed absolute accuracy.
+- Saved-target problem confirmed: selected red cluster 30 -> 34 at 94.703 s; subsequent
+  reseed moves memory 61.1 in. Direct observation last accepted near 109.072 s, landmarks
+  update until 139.062 s, then memory stays at (46.706,110.518) through 200 s. The purple marker
+  is learned target memory, not flight lead. Odometry fallback actually uses it even while
+  GLOBAL pose fusion is OFF. See [measured analysis](../../tools/TUNING_REPORT_2026-12-20.md).
+- All 3,546 recorded selected-CELL rolls were exactly zero. Edward first confirmed Full 3D
+  was OFF and now reports it is ON. This is camera-only configuration, not a Java/Git change;
+  correct selection, persistence and a fresh post-enable log are still unverified.
+- Main-run feeding: 47 clamped and 37 flywheel-disabled feed-command samples; these are not
+  ball counts. No hard-limit faults in this main run. Shot-time RPM dips can follow a ball;
+  pre-feed RPM was close to target in the two enabled intervals. Do not blindly retune PID.
+  Voltage samples fall to about 9.6-10.1 V during moving shots; repeat on a charged battery.
+- Edward identified the earlier severe RPM-collapse cause as a wire rubbing the flywheel.
+  Keep checking clearance across the CURRENT travel range, rather than assuming every RPM
+  dip is renewed rubbing. Useful settled holds in recent logs move only 0-1 encoder step;
+  intermittent physical oscillation is not claimed fixed by a new PID change.
 
 ## Next step (exact)
-1. Tune `SHOT_FLIGHT_TIME_MS` live (FTC Dashboard -> turretSubsystem): TeleOp, strafe slowly past the
-   hive shooting both ways. Start 300; balls land toward the driving direction -> +50, the other
-   side -> -50. Put the final value in code.
-2. Then: RPM for the distance change while moving (step 5), drag check (problem 1), still error (problem 2).
+
+1. **IMPORTANT: celebrate**, then preserve the 400 ms/table/PID setup. No more speculative
+   flight/PID changes before the camera/target-memory check.
+2. Verify active Limelight pipeline 1 has Full 3D ON. Emil's baseline was marker 82.55 mm
+   (verify physical tag edge), downscale 1.5, camera robot-pose fields zero. Leave working
+   resolution/exposure initially and point-of-interest offsets zero. Robot-pose zeros do NOT
+   calibrate MegaTag; current selection uses per-tag camera-relative orientation. Do not put
+   the robot footprint into camera-offset fields. Save/export and verify persistence.
+3. Fresh TeleOp at its actual configured start pose; flywheel/feed OFF, hands clear, STOP
+   ready. Verify physical forward turret zero and current safe endpoints before auto aiming.
+   START sets the current physical direction as zero; it does not home the turret.
+4. Tip one HIVE at a time and verify the selected group belongs to the physically raised
+   CELL, including when both groups are visible. Selected roll can stay near zero; it is the
+   REJECTED/lowered CELL that must not qualify. Record actual states/tip times and a new
+   CSV/config/events set. Watch whether saved target stays near the CELL after changing view.
+5. Investigate remaining landmark-offset/stale-target drift with measured poses. Do not snap
+   memory to an unverified map or increase fusion trust to hide errors. Keep global pose
+   fusion OFF. Pose fusion and saved-CELL/odometry fallback are separate features.
+6. Get Nikita's approval before the proposed protected competition-TeleOp automatic-feed
+   interlocks for unreachable/faulted aim or disabled flywheel. NOT implemented. The current
+   bump gate is not a precision/recovery gate; do not blindly gate on `shot_ready`, which was
+   false during all main-run moving feeds. Review recovery policy separately.
+7. Once selection/memory and feed conditions are understood, use a charged battery and
+   reachable 10-15 in/s straight passes, single balls with feed release and RPM recovery,
+   both travel directions. Label every distinguishable outcome. Only then adjust flight
+   time from consistent directional errors; then three SPACED balls, continuous bursts last.
+   Never feed clamped; rotate the chassis. Continuous feed freezes RPM range throughout the
+   feed plus 300 ms: radial/approach/retreat bursts need a separate guarded range policy.
+
+## Open questions / blockers
+
+- Full local robot-code validation is NOT green: protected limits are -350/+290 versus
+  pinned -270/+690. Earlier mechanical confirmation of +750 used a different range/zero and
+  does not approve these endpoints. Verify current endpoints and obtain lead baseline review;
+  never expand stops or edit the protected baseline just to pass a check.
+- Latest local Java result was 85/86 passing. The new rear-wrap test starts at 375.9 ticks,
+  outside the current +290 endpoint. Resolve the range/test-assumption conflict legitimately;
+  no test removal, skipping, weakening or automatic restoration of old stops.
+- Tools/docs publication passes 58 Python tests, 77 unchanged committed Java tests, APK build,
+  conventions/docs/lint-fixture/log-column checks in an exact staged-scope detached checkout.
+  This is NOT validation of excluded v46 patches. Blocked robot edits, two new Java tests and
+  the unrelated OdometryCalibration edit stay local, additionally backed up under ignored
+  `logs/unpublished-robot-backup-20261220-180837/`. No deploy requested.
+- Audience-corner notes have y about 129-133 while the map labels audience y=0. Confirm wall
+  names/tag IDs and measured center/heading before ranking raw/fused/vision absolute accuracy.
+  Practice map differs from official layout; far-side order/geometry still needs surveying.
+- Main-run low/right notes also contain tracking error/RPM recovery/range-freeze effects:
+  not enough clean scored evidence to fit another flight time or RPM table.
+- Advanced LIVE overlays need additional protected TeleOp telemetry publishing; absent data
+  stays UNKNOWN. CSV replay has more fields. Laptop note clocks remain unsynchronized.
+- Robot footprint measured 18 in fore/aft x 16.5 in across. Current viewer is still an
+  unrotated 18-inch square; rotated-footprint update/geometry tests and reference-center offset
+  remain pending. Display dimensions alone cannot improve localization measurements.
+- Raw logs, notes JSONL and Edward's personal workshop file remain local, not in Git.
+
+## Robot state
+
+Latest reviewed installed-build evidence: main-run config `nikitaartsim/turret-tune@dafccd2`,
+dirty/local, build time 2026-12-20 16:53, v46/400 ms. This is log evidence, not a fresh install
+or a claim that the tools/docs commit represents the installed robot binary.
+
+Current local/recorded values: limits -350/+290, 2.10 ticks/degree, camera height 16 in and
+upward pitch 38 degrees, global pose fusion OFF. Saved-CELL odometry fallback and landmark
+assistance remain ON; do not confuse these with applied global pose corrections.
+
+Changed only on the robot, not in code: Edward reports Full 3D ON after the analyzed run.
+No new post-enable accuracy/persistence evidence yet. No upload or master push in this session.
+
+## Not recorded anywhere else yet
+
+**IMPORTANT: celebrate.** The next session is refinement and verification, not rebuilding
+shoot-on-the-move from scratch. See today's report for detailed measurements and caveats.
