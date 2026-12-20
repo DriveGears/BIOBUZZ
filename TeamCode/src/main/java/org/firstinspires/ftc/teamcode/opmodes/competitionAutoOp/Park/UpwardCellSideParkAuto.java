@@ -26,10 +26,10 @@ public class UpwardCellSideParkAuto extends OpMode {
     private final ElapsedTime loopTimer = new ElapsedTime();
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private Pose getStartPose() { return poseFactory.of(49, 7.3, 90); }
-    private Pose getControlPose1() { return poseFactory.of(0, 0, 0); }
-    private Pose getControlPose2() { return poseFactory.of(0, 0, 0); }
-    private Pose getparkPose() { return poseFactory.of(2.0, 121.2, 359.7); } //wallside
+    private Pose getStartPose() { return poseFactory.of(32.0, 9.1, 180); }
+    private Pose getControlPose1() { return poseFactory.of(18.0, 50.2, 133); }
+    private Pose getControlPose2() { return poseFactory.of(20.1, 96.6, 50); }
+    private Pose getparkPose() { return poseFactory.of(2.0, 121.2, 0); } //wallside
 
     // Path methods
     private Path startToPark() {
