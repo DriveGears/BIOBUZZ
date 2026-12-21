@@ -142,11 +142,13 @@ public class OdometryVelocityFrameTest {
     @Test
     public void rearBearingRepresentationChangeDoesNotCommandAnUnwind() {
         SoftLimits limits = new SoftLimits();
-        // Start where the turret actually is: with the -350/+290 limits (Edward, mechanically
-        // checked) a 179-degree rear bearing is outside the range, so the turret sits at its stop.
-        double previous = TurretMath.clamp(
-                turretSubsystem.AIM_DIRECTION_SIGN * 179 * turretSubsystem.TICKS_PER_DEGREE,
-                turretSubsystem.MIN_TURRET_TICKS, turretSubsystem.MAX_TURRET_TICKS);
+        // Start where the turret would actually be aiming at a 179-degree bearing under the
+        // current soft limits (MIN/MAX_TURRET_TICKS): on a reachable equivalent, or held at a stop.
+        double previous = limits.resolveTarget(
+                turretSubsystem.AIM_DIRECTION_SIGN * TurretMath.calibratedAimBearingDeg(
+                        TurretMath.wrapDeg(179), turretSubsystem.AIM_ANGLE_SCALE, turretSubsystem.AIM_OFFSET_DEG)
+                        * turretSubsystem.TICKS_PER_DEGREE,
+                0);
         for (double bearing = 179; bearing <= 181; bearing += 0.1) {
             double requested = turretSubsystem.AIM_DIRECTION_SIGN * TurretMath.calibratedAimBearingDeg(
                     TurretMath.wrapDeg(bearing), turretSubsystem.AIM_ANGLE_SCALE, turretSubsystem.AIM_OFFSET_DEG)

@@ -91,7 +91,11 @@ public class turretSubsystem {
 
     /** Encoder safety limits. */
     // Measured by hand 2026-12-18 (20261218_183719_testteleop): safe ends -296 / +716, 25-tick margin.
-    public static final int MIN_TURRET_TICKS = -350;
+    // 2026-12-20 Edward: -350 / +290 mechanically checked.
+    // 2026-12-21 Kayla: MIN -350 -> -390 so the turret can face the hive from shoot2/flower2 in
+    // the 2 Tips auto (needs about -368; 20261221_114355_auto). Clearance past -415 NOT yet
+    // hand-checked; roll back to -350 if the turret touches its stop or the cables pull.
+    public static final int MIN_TURRET_TICKS = -390;
     public static final int MAX_TURRET_TICKS = 290;
     /** A true relative-position overrun stops all power until the turret is safely re-zeroed. */
     public static final int HARD_LIMIT_OVERRUN_TICKS = 25;

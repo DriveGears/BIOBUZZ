@@ -4,7 +4,7 @@
     {
       "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/turretSubsystem.java",
       "name": "MIN_TURRET_TICKS",
-      "value": "-350",
+      "value": "-390",
       "why": "turret soft limit: past it the turret hits its hard stop and can pull wires"
     },
     {
