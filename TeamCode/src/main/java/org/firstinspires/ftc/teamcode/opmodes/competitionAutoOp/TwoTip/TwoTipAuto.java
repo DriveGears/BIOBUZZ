@@ -67,12 +67,15 @@ public abstract class TwoTipAuto extends OpMode {
     protected abstract turretSubsystem.Alliance competitionAlliance();
 
     protected Pose getStartPose() { return poseFactory.of(32.0, 9.1, 180); }
-    protected Pose getFlowerLineupPose() { return poseFactory.of(7.6, 58.0, 195.3); }
-    protected Pose getFlowerPose() { return poseFactory.of(3.0, 55.9, 189.5); }
+    protected Pose getFlowerLineupPose() { return poseFactory.of(7.88, 57.2, 194); }
+    protected Pose getFlowerPose() { return poseFactory.of(3.5, 55.58, 0192.8); }
     protected Pose getShoot2Pose() { return poseFactory.of(29.0, 125.0, 81.1); }
     protected Pose getFlower2LineupPose() { return poseFactory.of(33.16, 125.34, 79); }
     protected Pose getFlowerPose2() { return poseFactory.of(34.14, 130.18, 79.6); }
     protected Pose getParkPose() { return poseFactory.of(2.0, 121.2, 359.7); }
+
+//    protected Pose getFlowerLineupPose() { return poseFactory.of(7.6, 58.0, 195.3); }
+//    protected Pose getFlowerPose() { return poseFactory.of(3.0, 55.9, 189.5); }
 
     //    protected Pose getFlower2LineupPose() { return poseFactory.of(34.98, 128.0, 81.1); }
 //    protected Pose getFlowerPose2() { return poseFactory.of(32.1, 131, 80.04); }
