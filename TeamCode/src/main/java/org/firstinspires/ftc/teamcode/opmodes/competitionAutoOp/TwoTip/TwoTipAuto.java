@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.pedropathing.follower.Follower;
 import org.firstinspires.ftc.teamcode.PedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.hardware.Hardware;
+import org.firstinspires.ftc.teamcode.subsystems.FlightRecorder;
 import org.firstinspires.ftc.teamcode.subsystems.shooterSubsystem;
 import org.firstinspires.ftc.teamcode.subsystems.turretSubsystem;
 import com.pedropathing.api.PoseFactory;
@@ -55,6 +56,9 @@ public abstract class TwoTipAuto extends OpMode {
     protected Hardware robot;
     protected turretSubsystem turret;
     protected shooterSubsystem shooter;
+    protected FlightRecorder rec;
+    /** Which step of the routine is running; logged every row so a run can be read step by step. */
+    protected String autoStep = "init";
     protected final ElapsedTime loopTimer = new ElapsedTime();
     protected boolean shotSkipped;
     protected boolean driveStalled;
@@ -66,11 +70,13 @@ public abstract class TwoTipAuto extends OpMode {
     protected Pose getFlowerLineupPose() { return poseFactory.of(7.6, 58.0, 195.3); }
     protected Pose getFlowerPose() { return poseFactory.of(3.0, 55.9, 189.5); }
     protected Pose getShoot2Pose() { return poseFactory.of(29.0, 125.0, 81.1); }
-    protected Pose getFlower2LineupPose() { return poseFactory.of(34.98, 128.0, 81.1); }
-    protected Pose getFlowerPose2() { return poseFactory.of(32.1, 131, 80.04); }
-
-//    protected Pose getParkPose() { return poseFactory.of(2.0, 94.6, 359.7); }
+    protected Pose getFlower2LineupPose() { return poseFactory.of(33.16, 125.34, 79); }
+    protected Pose getFlowerPose2() { return poseFactory.of(34.14, 130.18, 79.6); }
     protected Pose getParkPose() { return poseFactory.of(2.0, 121.2, 359.7); }
+
+    //    protected Pose getFlower2LineupPose() { return poseFactory.of(34.98, 128.0, 81.1); }
+//    protected Pose getFlowerPose2() { return poseFactory.of(32.1, 131, 80.04); }
+//    protected Pose getParkPose() { return poseFactory.of(2.0, 94.6, 359.7); }
 
     protected Path startToFlowerLineup() {
         return line(getStartPose(), getFlowerLineupPose()).linear(getStartPose(), getFlowerLineupPose());
@@ -149,34 +155,54 @@ public abstract class TwoTipAuto extends OpMode {
         );
     }
 
+    /** Marks the start of a routine step in the log. */
+    protected Command step(String name) {
+        return instant(() -> {
+            autoStep = name;
+            if (rec != null) {
+                rec.event(String.format(java.util.Locale.US,
+                        "AUTO_STEP %s x=%.1f y=%.1f h=%.1f turretTicks=%d",
+                        name, follower.pose().x(), follower.pose().y(),
+                        Math.toDegrees(follower.pose().heading()), robot.getTurretPositionTicks()));
+            }
+        });
+    }
+
     protected Command autoRoutine() {
         return sequential(
+                step("shoot1"),
                 shootAtUpwardCell(SHOT_FEED_MS),
                 instant(() -> {
                     robot.transfer.setPower(0);
 //                    turret.setAutoAimEnabled(false);
                 }),
+                step("flower1"),
                 drive(startToFlowerLineup(), DRIVE_TO_FLOWER1_LINEUP_MS),
                 waitMs(SETTLE_MS),
                 instant(() -> turret.setAutoAimEnabled(true)),
                 drive(flowerLineupToFlower(), DRIVE_TO_FLOWER1_MS),
                 collectFromFlower(),
 //                instant(() -> turret.setAutoAimEnabled(false)),
+                step("shoot2"),
                 drive(flowerToShoot2(), DRIVE_TO_SHOOT2_MS),
                 waitMs(SETTLE_MS),
                 shootAtUpwardCell(SHOT_FEED_MS + 1000),
 //                instant(() -> turret.setAutoAimEnabled(false)),
+                step("flower2_lineup"),
                 drive(shoot2ToFlower2Lineup(), DRIVE_TO_FLOWER2_LINEUP_MS),
                 waitMs(SETTLE_MS),
                 instant(() -> turret.setAutoAimEnabled(true)),
+                step("flower2"),
                 drive(flower2LineupToFlower2(), DRIVE_TO_FLOWER2_MS),
                 collectFromFlower(),
+                step("shoot_at_flower2"),
                 shootAtUpwardCell(SHOT_FEED_MS + 1000),
                 instant(() -> {
 //                    shooter.setShooterEnabled(false);
                     robot.intake.setPower(0);
 //                    turret.setAutoAimEnabled(false);
                 }),
+                step("park"),
                 drive(park(), DRIVE_TO_PARK_MS)
         );
     }
@@ -194,6 +220,16 @@ public abstract class TwoTipAuto extends OpMode {
         shooter.setTargetRpm(shooterSubsystem.COMPETITION_RPM);
         follower.setPose(getStartPose());
         follower.update();
+
+        rec = FlightRecorder.start("auto");
+        java.util.Map<String, String> cfg = turretSubsystem.configSnapshot();
+        cfg.putAll(shooter.configSnapshot());
+        cfg.put("opmode", getClass().getSimpleName());
+        cfg.put("tune_version", turretSubsystem.TUNE_VERSION);
+        cfg.put("start_turret_ticks", Integer.toString(START_TURRET_TICKS));
+        rec.writeConfig(cfg);
+        rec.event("--- ODOMETRY INIT ---\n" + robot.getOdometryReport());
+        turret.setRecorder(rec);
         loopTimer.reset();
     }
 
@@ -225,6 +261,9 @@ public abstract class TwoTipAuto extends OpMode {
 
     @Override
     public void start() {
+        rec.event("OPMODE_START tune=" + turretSubsystem.TUNE_VERSION
+                + " alliance=" + competitionAlliance()
+                + " turretTicks=" + robot.getTurretPositionTicks());
         loopTimer.reset();
         schedule(autoRoutine());
     }
@@ -242,6 +281,25 @@ public abstract class TwoTipAuto extends OpMode {
         }
         shooter.update(dtSeconds);
         turret.update(dtSeconds);
+
+        // ---- flight recorder row ----
+        turret.logTo(rec);
+        rec.put("op_dt_ms", dtSeconds * 1000.0);
+        rec.put("auto_x", follower.pose().x());
+        rec.put("auto_y", follower.pose().y());
+        rec.put("auto_heading_deg", Math.toDegrees(follower.pose().heading()));
+        rec.put("auto_drive_stalled", driveStalled);
+        rec.put("auto_shot_skipped", shotSkipped);
+        rec.put("auto_transfer_power", robot.transfer.getPower());
+        shooter.logTo(rec);
+        rec.endRow();
+
+        telemetry.addData("Step", autoStep);
+        telemetry.addData("Turret Ticks", "now=%d target=%.0f wanted=%.0f%s",
+                turret.getCurrentTicks(), turret.getTargetTicks(),
+                turret.getRequestedTargetTicks(), turret.isTargetClamped() ? " CLAMPED AT LIMIT" : "");
+        telemetry.addData("Turret Tracking", "%s, hive saved=%s, odo ok=%s",
+                turret.getTrackingState(), turret.hasFieldTargetMemory(), turret.isOdometryPoseValid());
         telemetry.addData("X", follower.pose().x());
         telemetry.addData("Y", follower.pose().y());
         telemetry.addData("Heading", Math.toDegrees(follower.pose().heading()));
@@ -269,5 +327,6 @@ public abstract class TwoTipAuto extends OpMode {
         if (follower != null) follower.stop();
         if (turret != null) turret.stop();
         if (shooter != null) shooter.stop();
+        if (rec != null) rec.close();
     }
 }
