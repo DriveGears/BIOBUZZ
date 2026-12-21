@@ -41,6 +41,16 @@ public abstract class TwoTipAuto extends OpMode {
     protected static final int DRIVE_TO_FLOWER2_MS = 1500;
     protected static final int DRIVE_TO_PARK_MS = 2800;
 
+    /**
+     * Turret starting position for this auto. Press INIT with the turret centered (that
+     * becomes tick 0), then turn the turret by hand until the Driver Station shows this tick.
+     * The encoder keeps counting from that zero, so the soft limits
+     * (MIN_TURRET_TICKS..MAX_TURRET_TICKS) are still measured from center.
+     */
+    protected static final int START_TURRET_TICKS = 200;
+    /** How close (ticks) the hand-set turret must be to START_TURRET_TICKS to show OK. */
+    protected static final int START_TURRET_TOLERANCE_TICKS = 10;
+
     protected Follower follower;
     protected Hardware robot;
     protected turretSubsystem turret;
@@ -193,7 +203,20 @@ public abstract class TwoTipAuto extends OpMode {
         follower.update();
         telemetry.addData("Status", "Ready - Keep robot still before Play");
         telemetry.addData("Alliance", turret.getAlliance());
-        telemetry.addData("Turret Ticks (200)", robot.getTurretPositionTicks());
+        int turretTicks = robot.getTurretPositionTicks();
+        int ticksToGo = START_TURRET_TICKS - turretTicks;
+        boolean insideLimits = turretTicks >= turretSubsystem.MIN_TURRET_TICKS
+                && turretTicks <= turretSubsystem.MAX_TURRET_TICKS;
+        telemetry.addData("Turret Ticks", "%d (want %d, limits %d..%d)", turretTicks,
+                START_TURRET_TICKS, turretSubsystem.MIN_TURRET_TICKS, turretSubsystem.MAX_TURRET_TICKS);
+        if (!insideLimits) {
+            telemetry.addData("Turret Start", "OUTSIDE LIMITS - turn it back toward %d", START_TURRET_TICKS);
+        } else if (Math.abs(ticksToGo) <= START_TURRET_TOLERANCE_TICKS) {
+            telemetry.addData("Turret Start", "OK");
+        } else {
+            telemetry.addData("Turret Start", "turn %d ticks %s", Math.abs(ticksToGo),
+                    ticksToGo > 0 ? "positive (+)" : "negative (-)");
+        }
         telemetry.addData("X", follower.pose().x());
         telemetry.addData("Y", follower.pose().y());
         telemetry.addData("Heading", Math.toDegrees(follower.pose().heading()));
