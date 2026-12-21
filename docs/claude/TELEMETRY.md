@@ -51,7 +51,10 @@ BIOBUZZ tunes from data, not from memory or guesses. There are two telemetry cha
 3. **Events for things that happen once**: `rec.event("SHOOTER_PIDF ...")`, state transitions,
    target changes, limits hit, exceptions (`rec.exception("where", t)`). UPPER_SNAKE tag first,
    then `key=value` pairs.
-4. **Version tag.** When you change a subsystem's behaviour, bump its version string (e.g.
+4. **Code version is automatic.** Every build stamps its git branch/commit (`BuildInfo`); every
+   `_config.txt` starts with `build.commit`/`build.branch`/`build.dirty`, `RECORDER_START` logs it, and
+   `rec.getStatus()` (the DS `Log` line) ends with `code <branch>@<commit>`. Always check `build.commit`
+   when matching a log to code. **Subsystem version tag:** when you change a subsystem's behaviour, bump its version string (e.g.
    `turretSubsystem.TUNE_VERSION = "clean-v34-<what-changed>"`) and make sure it's in the
    config snapshot. Then every log says which code produced it.
 5. **Driver Station screen**, every OpMode:
@@ -64,11 +67,16 @@ BIOBUZZ tunes from data, not from memory or guesses. There are two telemetry cha
 
 ## Rules for how you work
 
+- What each log file must contain (manifest, columns, event tags): [LOG_SCHEMA.md](LOG_SCHEMA.md).
+  After pulling logs, `python3 -I tools/logs/run_index.py` builds the run index; find runs with `--find`.
 - **Before answering "how did it go?" or diagnosing a problem, get the logs.** Run
   `python3 tools/deploy/auto_deploy.py logs` (wireless; the deploy tool also saves new logs
-  automatically on every upload). Find the right run by timestamp/OpMode name in `logs/hub/`
+  automatically on every upload). Find the right run with `python3 -I tools/log_summary.py --list` (time, OpMode, code version, warnings)
   and match it to code with `logs/deploy_history.jsonl`.
-- **Analyze, then quote numbers.** Use the analyzers when they apply:
+- **Analyze, then quote numbers.** Never read a raw CSV or logcat into the chat (thousands of
+  rows; the tool gate blocks it). Start with the summary, then use the analyzers when they apply:
+  - `python3 -I tools/log_summary.py logs/hub/<run>_loop.csv --events --config` (min/p50/max per
+    column; `--cols`, `--from/--to` seconds, `--rows N` for a short table)
   - `python3 -I tools/analyze_turret_log.py logs/hub/<stamp>_<name>_loop.csv`
   - `python3 -I tools/analyze_odometry_log.py logs/hub/<run files> --truth ...` (see `tools/ODOMETRY_CALIBRATION.md`)
   - Otherwise write a small throwaway Python/pandas-free script (stdlib `csv`) in a temp

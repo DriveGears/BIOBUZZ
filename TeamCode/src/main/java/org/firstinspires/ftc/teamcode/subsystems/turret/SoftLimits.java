@@ -1,0 +1,87 @@
+package org.firstinspires.ftc.teamcode.subsystems.turret;
+
+import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.HARD_LIMIT_OVERRUN_TICKS;
+import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.MAX_TURRET_TICKS;
+import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.MIN_TURRET_TICKS;
+import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.MOTOR_DIRECTION_SIGN;
+import static org.firstinspires.ftc.teamcode.subsystems.turretSubsystem.TURRET_TICKS_PER_REVOLUTION;
+
+/** Keeps turret power and targets inside the cable-safe encoder range (pinned in turretSubsystem). */
+public final class SoftLimits {
+    /** Stop selected while the requested bearing crosses the turret's unreachable sector. */
+    private double blindSectorHoldTicks = Double.NaN;
+
+    /** Blocks power that would push past a soft stop; past a hard limit, only inward power. */
+    public static double limitPower(double power, int currentTicks) {
+        double tickDirection = MOTOR_DIRECTION_SIGN * power;
+        // Beyond a hard limit, block outward power but still allow a slow manual
+        // recovery toward the legal range. Automatic control remains disabled.
+        if (currentTicks < MIN_TURRET_TICKS - HARD_LIMIT_OVERRUN_TICKS) {
+            return tickDirection > 0 ? power : 0;
+        }
+        if (currentTicks > MAX_TURRET_TICKS + HARD_LIMIT_OVERRUN_TICKS) {
+            return tickDirection < 0 ? power : 0;
+        }
+        if (currentTicks >= MAX_TURRET_TICKS && tickDirection > 0) return 0;
+        if (currentTicks <= MIN_TURRET_TICKS && tickDirection < 0) return 0;
+        return power;
+    }
+
+    /** True when the encoder is past a soft limit by more than the allowed overrun. */
+    public static boolean isHardLimitFault(int currentTicks) {
+        return currentTicks < MIN_TURRET_TICKS - HARD_LIMIT_OVERRUN_TICKS
+                || currentTicks > MAX_TURRET_TICKS + HARD_LIMIT_OVERRUN_TICKS;
+    }
+
+    /**
+     * Maps an angular target to the closest equivalent encoder target inside
+     * the physical soft stops. If no equivalent revolution is reachable, clamp
+     * to the nearest numeric stop. This is intentionally simple: a target just
+     * past -100 must become -100, never the opposite +400 stop.
+     */
+    public double resolveTarget(double requestedTicks, double currentTicks) {
+        if (!Double.isFinite(requestedTicks)) {
+            blindSectorHoldTicks = Double.NaN;
+            return TurretMath.clamp(currentTicks, MIN_TURRET_TICKS, MAX_TURRET_TICKS);
+        }
+        double revolution = Math.abs(TURRET_TICKS_PER_REVOLUTION);
+        if (revolution < 1e-6) {
+            blindSectorHoldTicks = Double.NaN;
+            return TurretMath.clamp(requestedTicks, MIN_TURRET_TICKS, MAX_TURRET_TICKS);
+        }
+
+        long firstTurn = (long) Math.ceil(
+                (MIN_TURRET_TICKS - requestedTicks) / revolution);
+        long lastTurn = (long) Math.floor(
+                (MAX_TURRET_TICKS - requestedTicks) / revolution);
+        if (firstTurn <= lastTurn) {
+            blindSectorHoldTicks = Double.NaN;
+            double best = requestedTicks + firstTurn * revolution;
+            double bestTravel = Math.abs(best - currentTicks);
+            for (long turn = firstTurn + 1; turn <= lastTurn; turn++) {
+                double candidate = requestedTicks + turn * revolution;
+                double travel = Math.abs(candidate - currentTicks);
+                if (travel < bestTravel) {
+                    best = candidate;
+                    bestTravel = travel;
+                }
+            }
+            return best;
+        }
+
+        // No equivalent angle is physically reachable: the target is behind
+        // the turret's cable-safe sector. Select the nearest numeric stop once
+        // and hold it through the bearing's +/-360 representation change. This
+        // prevents +MAX <-> MIN command flips while retaining full odometry
+        // tracking as soon as the target re-enters the reachable sector.
+        if (!Double.isFinite(blindSectorHoldTicks)) {
+            blindSectorHoldTicks = TurretMath.clamp(
+                    requestedTicks, MIN_TURRET_TICKS, MAX_TURRET_TICKS);
+        }
+        return blindSectorHoldTicks;
+    }
+
+    public void clearBlindSectorHold() {
+        blindSectorHoldTicks = Double.NaN;
+    }
+}

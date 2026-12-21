@@ -24,11 +24,12 @@ public class shooterSubsystem {
      * between these points approximates the curve without adding another tuning model.
      */
     public static final double[] SHOT_DISTANCE_IN = {
-            40, 60, 80
+            // Was 40, 60, 80 with tag height 50.9; remapped for 48.2 so each spot keeps its RPM.
+            35, 55, 75 // 36.45, 54.95, 73.44
     };
     public static final double[]
             SHOT_RPM = {
-            2975, 2975, 3000 // 2925, 2950, 2975 was the original ; Kayla Zhao
+            3000, 2975, 3050 // 2975, 2975, 3000
     };
 
     // Competition PIDF defaults (RUN_WITHOUT_ENCODER motor mode).
@@ -55,14 +56,20 @@ public class shooterSubsystem {
     public static final double FEED_RECOVERY_MIN_ERROR_RPM = 75.0;
     /** Hysteresis prevents fast recovery from switching off until the wheel is nearly back. */
     public static final double FEED_RECOVERY_EXIT_ERROR_RPM = 30.0;
+    /**
+     * Also use fast recovery for the last part of a spin-up, not only after a shot. Without it
+     * the wheel reached 100 RPM short in ~3.0 s, then crept ~1 s more to ready (2026-12-18 logs).
+     * false = old behaviour.
+     */
+    public static final boolean SPIN_UP_RECOVERY_BOOST = true;
 
     /** Maximum allowed request and how quickly the commanded RPM may change. */
     public static final double MAX_RPM = 3700.0;
     public static final double SPIN_UP_RPM_PER_SECOND = 15000.0;
     public static final double SPIN_DOWN_RPM_PER_SECOND = 10000.0;
 
-    public static final double READY_TOLERANCE_RPM = 32.0;
-    public static final double READY_RAW_TOLERANCE_RPM = 50.0;
+    public static final double READY_TOLERANCE_RPM = 50.0;
+    public static final double READY_RAW_TOLERANCE_RPM = 65.0; // one encoder step is ~43 RPM: 50 rejected a wheel one step low
     public static final double READY_STABLE_SECONDS = 0.16;
 
     /** Prevents tiny distance changes from constantly changing the requested RPM. */
@@ -228,7 +235,7 @@ public class shooterSubsystem {
         // immediately for that event, then keep doing so after the transfer stops
         // until RPM is nearly restored. Normal holding remains filtered.
         if (!fastRecoveryActive
-                && transferFeeding
+                && (transferFeeding || SPIN_UP_RECOVERY_BOOST)
                 && commandAtRequestedSpeed
                 && rawErrorRpm >= FEED_RECOVERY_MIN_ERROR_RPM) {
             fastRecoveryActive = true;
@@ -381,6 +388,8 @@ public class shooterSubsystem {
 
     public java.util.Map<String, String> configSnapshot() {
         java.util.Map<String, String> config = new java.util.LinkedHashMap<>();
+        config.put("shooter.shot_distance_in", java.util.Arrays.toString(SHOT_DISTANCE_IN));
+        config.put("shooter.shot_rpm", java.util.Arrays.toString(SHOT_RPM));
         config.put("shooter.kp", String.valueOf(kP));
         config.put("shooter.ki", String.valueOf(kI));
         config.put("shooter.kd", String.valueOf(kD));
@@ -398,6 +407,7 @@ public class shooterSubsystem {
         config.put("shooter.recovery_full_error_rpm", String.valueOf(FEED_RECOVERY_FULL_ERROR_RPM));
         config.put("shooter.recovery_entry_error_rpm", String.valueOf(FEED_RECOVERY_MIN_ERROR_RPM));
         config.put("shooter.recovery_exit_error_rpm", String.valueOf(FEED_RECOVERY_EXIT_ERROR_RPM));
+        config.put("shooter.spin_up_recovery_boost", String.valueOf(SPIN_UP_RECOVERY_BOOST));
         config.put("shooter.ready_tolerance_rpm", String.valueOf(READY_TOLERANCE_RPM));
         config.put("shooter.ready_raw_tolerance_rpm", String.valueOf(READY_RAW_TOLERANCE_RPM));
         config.put("shooter.ready_stable_seconds", String.valueOf(READY_STABLE_SECONDS));

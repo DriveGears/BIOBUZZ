@@ -16,14 +16,50 @@ apply plugin: 'com.android.application'
 apply from: '../build.common.gradle'
 apply from: '../build.dependencies.gradle'
 
+// BIOBUZZ: stamp the git version into the app so the Driver Station and every
+// flight-recorder log show exactly which code is running (see BuildInfo.java).
+def gitInfo = { List<String> cmd ->
+    try {
+        return providers.exec {
+            commandLine(['git'] + cmd)
+            workingDir = rootProject.projectDir
+            ignoreExitValue = true
+        }.standardOutput.asText.get().trim()
+    } catch (Exception ignored) {
+        return ''
+    }
+}
+def gitCommit = gitInfo(['rev-parse', '--short', 'HEAD']) ?: 'unknown'
+def gitBranch = System.getenv('GITHUB_HEAD_REF') ?: System.getenv('GITHUB_REF_NAME') ?:
+        (gitInfo(['rev-parse', '--abbrev-ref', 'HEAD']) ?: 'unknown')
+def gitDirty = gitInfo(['status', '--porcelain', '--untracked-files=no']) ? 'true' : 'false'
+
 android {
     namespace = 'org.firstinspires.ftc.teamcode'
 
+    buildFeatures {
+        buildConfig = true
+    }
+
+    defaultConfig {
+        buildConfigField 'String', 'GIT_COMMIT', "\"${gitCommit}\""
+        buildConfigField 'String', 'GIT_BRANCH', "\"${gitBranch}\""
+        buildConfigField 'boolean', 'GIT_DIRTY', gitDirty
+        buildConfigField 'String', 'BUILD_TIME', "\"${new Date().format("yyyy-MM-dd HH:mm")}\""
+    }
+
     packagingOptions {
         jniLibs.useLegacyPackaging true
+    }
+
+    // Unit tests (TeamCode/src/test) run on the laptop/CI JVM, not the robot.
+    testOptions {
+        unitTests.returnDefaultValues = true
     }
 }
 
 dependencies {
     implementation project(':FtcRobotController')
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.objenesis:objenesis:3.4'
 }

@@ -3,6 +3,13 @@
 Read nearby code before writing. When this file and the existing code disagree, follow the
 existing code and mention the inconsistency to the programmer.
 
+**Machine-checked:** the rules a script can enforce are lint, listed by ID in
+[RULES.md](RULES.md) (`python3 -I tools/ci/check_conventions.py`); this file keeps only what needs
+judgment. Pinned safety values (`tools/ci/protected_values.json`) are never grandfathered: changing
+one means updating that file in the same PR with the reason, and the lead approves. Existing
+violations live in `tools/ci/conventions_baseline.json`; when you fix one, remove its line, never
+add lines by hand. What's a subsystem vs system: [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Layout — `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`
 
 | Folder | Holds |

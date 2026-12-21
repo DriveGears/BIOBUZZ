@@ -10,15 +10,17 @@ Wi-Fi (`20261-RC`) just long enough to save logs and install, then hops back.
 1. **Safety + scope check.** Say in one line what changed and what will move. If motion
    changed: "Keep hands clear; be ready to press STOP."
 2. **Build:** `python3 tools/deploy/auto_deploy.py build`. On failure, fix or undo; don't continue.
-3. **Commit** the change (GIT_WORKFLOW.md message format, `Test: not yet tested`).
-4. **Sync:** `git pull --rebase` (handle conflicts per GIT_WORKFLOW.md), rebuild if anything
-   came in, `git push`.
+3. **Commit** the change on the student's branch (GIT_WORKFLOW.md message format, `Test: not yet tested`).
+4. **Sync:** `git fetch origin && git merge origin/master` (conflicts per GIT_WORKFLOW.md),
+   rebuild if anything came in, `git push` (first time `git push -u origin <branch>`).
 5. **Deploy:** `python3 tools/deploy/auto_deploy.py deploy` (timeout up to 10 min). It:
-   - refuses if not on the competition branch / uncommitted / behind / unpushed (fix the
-     cause; never bypass);
+   - refuses if uncommitted / unpushed / behind GitHub / missing the latest master (fix the
+     cause; never bypass); a `comp-*` tag can be deployed directly at events;
    - builds, joins `20261-RC`, **saves any new hub logs to `logs/hub/`** (the previous test's
      telemetry), installs, rejoins home Wi-Fi, appends to `logs/deploy_history.jsonl`.
 6. **Report** in one or two lines: success/failure, commit installed, seconds offline, new logs saved.
+   The install is also recorded on the robot (`status` shows it), and the DS `Log` line shows
+   `code <branch>@<commit>` on the next INIT.
 7. **Start the feedback loop** (FEEDBACK.md): exact test instructions, then wait.
 
 No internet at all (competition venue)? Commit, then `deploy --offline`; push later.
@@ -30,13 +32,15 @@ No internet at all (competition venue)? Commit, then `deploy --offline`; push la
 | `python3 tools/deploy/auto_deploy.py logs` | Robot Wi-Fi → save new hub logs → home Wi-Fi |
 | `python3 tools/deploy/auto_deploy.py build` | Build only |
 | `python3 tools/deploy/auto_deploy.py check` | Verify this laptop's setup (no Wi-Fi change) |
+| `python3 tools/deploy/auto_deploy.py status` | Robot Wi-Fi → show what's installed + recent installs (stored on the robot) → home Wi-Fi |
+| `python3 tools/deploy/auto_deploy.py install-release comp-<...>` | Install a competition build made by GitHub (see RELEASE.md) |
 | `tools/pull_logs.sh` | Older USB-C log pull (only if wireless fails and they have a cable) |
 
 ## When it fails
 
 | Message | Do |
 |---|---|
-| `Refusing to deploy: on branch ...` / `uncommitted` / `newer commit(s)` / `not pushed` | Follow GIT_WORKFLOW.md, then rerun. |
+| `Refusing to deploy: uncommitted` / `not pushed` / `isn't on GitHub yet` / `newer commit(s)` / `missing ... from master` | Follow the command it prints (GIT_WORKFLOW.md), then rerun. |
 | `No home Wi-Fi set` | Ask for their normal Wi-Fi name; write `tools/deploy/deploy.local.json` (`{"home_ssid": "..."}`, see `deploy.local.example.json`). |
 | `No saved Wi-Fi password for ...` | Ask them to join that network once from the Wi-Fi menu, then rejoin home. |
 | macOS password pop-up | Normal on a laptop's first run: they type their Mac password and click **Always Allow**. |

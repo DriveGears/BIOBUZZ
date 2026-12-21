@@ -1,0 +1,2 @@
+TeamCode/build.gradle.kts
+TeamCode/src/main/java/A.java

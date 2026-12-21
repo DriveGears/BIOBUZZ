@@ -1,0 +1,19 @@
+{
+  "_comment": "Grandfathered violations. Fix them over time; never add new ones by hand.",
+  "violations": [
+    "blocking-sleep:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/hardware/Hardware.java",
+    "empty-catch:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/competitionTeleOp/biobuzzTeleop.java",
+    "empty-catch:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/FlightRecorder.java",
+    "empty-catch:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/turretSubsystem.java",
+    "hardware-access:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/testing/PinpointRawTest.java",
+    "opmode-group:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/testing/OdometryCalibration.java",
+    "opmode-group:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/testing/PinpointRawTest.java",
+    "opmode-recorder:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/competitionAutoOp/ThreeTip/ThreeBlueAuto.java",
+    "opmode-recorder:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/competitionAutoOp/ThreeTip/ThreeRedAuto.java",
+    "opmode-recorder:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/competitionAutoOp/TwoOneTip/TwoOneBlue.java",
+    "opmode-recorder:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/competitionAutoOp/TwoOneTip/TwoOneRed.java",
+    "opmode-recorder:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/competitionAutoOp/TwoTip/TwoBlueAuto.java",
+    "opmode-recorder:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/competitionAutoOp/TwoTip/TwoRedAuto.java",
+    "opmode-recorder:TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/competitionTeleOp/ManualTeleop.java"
+  ]
+}

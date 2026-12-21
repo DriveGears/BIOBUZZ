@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.opmodes.competitionTeleOp;
 
 import com.acmerobotics.dashboard.FtcDashboard;
+import com.acmerobotics.dashboard.canvas.Canvas;
 import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.Gamepad;
@@ -12,6 +13,9 @@ import org.firstinspires.ftc.teamcode.hardware.Hardware;
 import org.firstinspires.ftc.teamcode.subsystems.FlightRecorder;
 import org.firstinspires.ftc.teamcode.subsystems.shooterSubsystem;
 import org.firstinspires.ftc.teamcode.subsystems.turretSubsystem;
+import org.firstinspires.ftc.teamcode.subsystems.turret.PoseFusionFilter;
+import org.firstinspires.ftc.teamcode.subsystems.turret.ShotGate;
+import org.firstinspires.ftc.teamcode.subsystems.turret.VisionPoseEstimator;
 
 import java.util.Map;
 
@@ -47,6 +51,9 @@ public abstract class biobuzzTeleop extends LinearOpMode {
     private boolean lastTurretZeroButton = false;
     private boolean lastLimelightBroken = false;
     private boolean lastTransferFeeding = false;
+    /** Bump protection: A feeds only while the turret is on its aim point. */
+    private final ShotGate shotGate = new ShotGate();
+    private boolean lastShotGatePaused = false;
     private boolean autoAimEnabled = true;
     private boolean endgameWarningTriggered = false;
     private boolean finalWarningTriggered = false;
@@ -196,7 +203,29 @@ public abstract class biobuzzTeleop extends LinearOpMode {
                 // forward transfer directly. The driver decides when to release a shot.
                 boolean shotReady = shooter.isAtSpeed()
                         && (!autoAimEnabled || turret.isAimReady());
-                boolean transferFeeding = transferRequested;
+                double percentErrorShooter = Math.abs(shooter.getCommandedRpm() - shooter.getActualRpm()) / 100.0;
+                double percentErrorTurret = Math.abs(turret.getTargetTicks() - turret.getCurrentTicks()) / 100.0;
+                // Bump protection: while A is held, feed only while the turret is on its aim
+                // point (which already includes the driving + ball-flight lead, so it works
+                // while moving). A bump knocks it off; feeding pauses and resumes by itself.
+                // A + B forces feeding anyway. Manual aim (Y) always feeds.
+                boolean feedOverride = gamepad1.b;
+                boolean onAim = shotGate.update(autoAimEnabled, feedOverride,
+                        turret.getPositionErrorTicks(),
+                        turret.getFilteredMotorVelocityTicksPerSecond(),
+                        turret.getTargetVelocityTicksPerSecond());
+                boolean shotGatePaused = transferRequested && !onAim;
+                if (shotGatePaused && !lastShotGatePaused) {
+                    rec.event(String.format(java.util.Locale.US,
+                            "SHOT_GATE_PAUSE reason=%s posErr=%.1f vel=%.0f targetVel=%.0f",
+                            shotGate.getReason(), turret.getPositionErrorTicks(),
+                            turret.getFilteredMotorVelocityTicksPerSecond(),
+                            turret.getTargetVelocityTicksPerSecond()));
+                } else if (!shotGatePaused && lastShotGatePaused && transferRequested) {
+                    rec.event("SHOT_GATE_RESUME");
+                }
+                lastShotGatePaused = shotGatePaused;
+                boolean transferFeeding = transferRequested && onAim;
                 if (transferFeeding && !lastTransferFeeding) {
                     gamepad1.rumbleBlips(1);
                 }
@@ -282,6 +311,9 @@ public abstract class biobuzzTeleop extends LinearOpMode {
                 rec.put("in_outtake_on", outtakeToggle);
                 rec.put("in_transfer_requested", transferRequested);
                 rec.put("shot_ready", shotReady);
+                rec.put("shoot_gate_on_aim", onAim);
+                rec.put("shoot_gate_paused", shotGatePaused);
+                rec.put("in_feed_override", feedOverride);
                 rec.put("in_transfer_command", transferCommand);
                 rec.put("transfer_actual_rpm", transferRpm);
                 rec.put("shoot_current_a", outtakeCurrentAmps);
@@ -383,7 +415,9 @@ public abstract class biobuzzTeleop extends LinearOpMode {
                         shooter.getTargetRpm(), shooter.getActualRpm(),
                         !outtakeToggle ? "OFF"
                                 : shooter.isAtSpeed() ? "READY" : "SPINNING UP");
-                telemetry.addData("Transfer", transferFeeding ? "FEEDING (A)"
+                telemetry.addData("Transfer", shotGatePaused
+                        ? "PAUSED: turret " + shotGate.getReason() + " (A+B forces)"
+                        : transferFeeding ? "FEEDING (A)"
                         : transferReverse ? "REVERSING (X)" : "OFF");
                 telemetry.addData("Odo pose", "x=%.1f y=%.1f hdg=%.1f",
                         robot.odo.getPosX(DistanceUnit.INCH),
@@ -483,8 +517,63 @@ public abstract class biobuzzTeleop extends LinearOpMode {
         packet.put("turret.geometry_valid", turret.isClusterGeometryValid() ? 1.0 : 0.0);
         putIfFinite(packet, "battery.volts", turret.getBatteryVolts());
         packet.put("loop.ms", dtSeconds * 1000.0);
+        drawFieldPoses(packet);
 
         dashboard.sendTelemetryPacket(packet);
+    }
+
+    // Last vision pose, held briefly so the dashboard dot doesn't flicker between frames.
+    private double shownVisionX = Double.NaN, shownVisionY = Double.NaN;
+    private long shownVisionMs;
+    private static final long VISION_DOT_HOLD_MS = 500;
+
+    /**
+     * Display only (decision 0004): odometry robot in white, fused robot in green, vision pose
+     * in magenta, and the HIVE pivots, on the FTC Dashboard field. Dashboard is centre-origin,
+     * so Pedro - 72. The pose.* numbers feed tools/live_pose_view.py.
+     */
+    private void drawFieldPoses(TelemetryPacket packet) {
+        final double c = 72.0;
+        Canvas field = packet.fieldOverlay();
+        field.setStroke("#888888");
+        field.strokeLine(59.25 - c, 58 - c, 59.25 - c, 86 - c);
+        field.strokeLine(84.75 - c, 58 - c, 84.75 - c, 86 - c);
+        double[] odo = turret.getRawOdometryPose();   // raw Pinpoint; fused is drawn separately
+        if (odo != null && Double.isFinite(odo[0])) {
+            double x = odo[0] - c, y = odo[1] - c, h = odo[2];
+            field.setStroke("#ffffff");
+            field.strokeCircle(x, y, 9);
+            field.strokeLine(x, y, x + 9 * Math.cos(h), y + 9 * Math.sin(h));
+            // Pedro-frame numbers for tools/live_pose_view.py (odometry / vision / fused).
+            packet.put("pose.odo_x", odo[0]);
+            packet.put("pose.odo_y", odo[1]);
+            packet.put("pose.odo_h_deg", Math.toDegrees(h));
+            PoseFusionFilter pf = turret.getPoseFilter();
+            if (pf.isSeeded()) {
+                double fx = pf.fusedX(odo[0]), fy = pf.fusedY(odo[1]);
+                packet.put("pose.fused_x", fx);
+                packet.put("pose.fused_y", fy);
+                packet.put("pose.fused_sigma", pf.getSigmaIn());
+                field.setStroke("#00a05a");
+                field.strokeCircle(fx - c, fy - c, 9);
+                field.strokeLine(fx - c, fy - c, fx - c + 9 * Math.cos(h), fy - c + 9 * Math.sin(h));
+            }
+        }
+        VisionPoseEstimator.Result vp = turret.getVisionPose();
+        long nowMs = System.currentTimeMillis();
+        if (vp.valid) {
+            shownVisionX = vp.xIn;
+            shownVisionY = vp.yIn;
+            shownVisionMs = nowMs;
+            packet.put("pose.vision_x", vp.xIn);
+            packet.put("pose.vision_y", vp.yIn);
+            packet.put("vision_pose.err_in", vp.errorIn);
+            packet.put("vision_pose.tags", vp.tagsUsed);
+        }
+        if (Double.isFinite(shownVisionX) && nowMs - shownVisionMs < VISION_DOT_HOLD_MS) {
+            field.setFill("#e0115f");
+            field.fillCircle(shownVisionX - c, shownVisionY - c, 3);
+        }
     }
 
     private void putIfFinite(TelemetryPacket packet, String key, double value) {

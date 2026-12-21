@@ -1,0 +1,20 @@
+#!/bin/sh
+# BIOBUZZ git pre-commit hook. Runs the fast checks for EVERY commit on this laptop, including
+# commits made from Android Studio or a terminal (Claude Code's own gate only sees Claude's commits).
+# Installed automatically by the Claude session-start hook (git config core.hooksPath tools/githooks).
+# GitHub runs the same checks plus unit tests and the build, so this is an early warning, not the lock.
+cd "$(git rev-parse --show-toplevel)" || exit 0
+command -v python3 >/dev/null 2>&1 || exit 0
+fail=0
+if [ -f tools/ci/check_conventions.py ]; then
+  out=$(python3 -I tools/ci/check_conventions.py 2>&1) || { echo "$out" | grep -v '^warning (grandfathered)'; fail=1; }
+fi
+if [ -f tools/ci/check_docs.py ]; then
+  out=$(python3 -I tools/ci/check_docs.py 2>&1) || { echo "$out"; fail=1; }
+fi
+if [ $fail -ne 0 ]; then
+  echo ""
+  echo "Commit stopped by the BIOBUZZ checks. Fix the errors above (ask Claude: 'fix the check errors')."
+  exit 1
+fi
+exit 0

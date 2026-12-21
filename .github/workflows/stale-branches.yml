@@ -1,0 +1,33 @@
+# Weekly: lists branches with no commits for 14+ days in one issue, so the lead can
+# finish, merge, or delete them. Never deletes anything itself.
+name: stale-branches
+on:
+  schedule:
+    - cron: '0 13 * * 1'   # Mondays 13:00 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Update stale-branch issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cutoff=$(date -d '14 days ago' +%s)
+          body="Branches with no commits for 14+ days (excluding master). Finish and open a PR, or ask the lead to delete them."$'\n\n'
+          count=0
+          while read -r ts date ref author; do
+            name=${ref#origin/}
+            case "$name" in master|HEAD|origin) continue;; esac
+            if [ "$ts" -lt "$cutoff" ]; then body+="- \`$name\` last commit $date by $author"$'\n'; count=$((count+1)); fi
+          done < <(git for-each-ref --sort=committerdate refs/remotes/origin --format='%(committerdate:unix) %(committerdate:short) %(refname:short) %(authorname)')
+          [ "$count" -eq 0 ] && body+="None. 🎉"
+          gh label create stale-branches --color BFD4F2 --description "Weekly stale branch report" --force >/dev/null
+          num=$(gh issue list --label stale-branches --state open --json number --jq '.[0].number')
+          if [ -n "$num" ]; then gh issue edit "$num" --body "$body"; else gh issue create --title "Stale branches report" --label stale-branches --body "$body"; fi

@@ -8,6 +8,9 @@ BIOBUZZ robot deploy tool (team 20261). Built-in Wi-Fi only, no cables.
   python3 tools/deploy/auto_deploy.py logs       # robot Wi-Fi -> save hub logs -> home Wi-Fi (no install)
   python3 tools/deploy/auto_deploy.py build      # build only, never touches Wi-Fi
   python3 tools/deploy/auto_deploy.py check      # check this laptop's setup, never touches Wi-Fi
+  python3 tools/deploy/auto_deploy.py status     # robot Wi-Fi -> read what's installed + install history -> home Wi-Fi
+  python3 tools/deploy/auto_deploy.py install-release comp-2026-12-13-bolton
+                                                 # install a competition build made by GitHub (no local build)
 
 Your internet is only down while the laptop is on the robot's Wi-Fi.
 
@@ -15,9 +18,10 @@ Settings:
   tools/deploy/deploy_config.json   team settings (committed)
   tools/deploy/deploy.local.json    this laptop only (git-ignored): {"home_ssid": "..."}
 
-Guardrail: deploy refuses unless you're on the competition branch with everything
-committed, nothing newer on GitHub, and nothing unpushed. The robot therefore
-always runs code that everyone can see on GitHub.
+Guardrail: deploy refuses unless everything is committed and pushed, and your branch
+already contains the latest protected main branch. The robot therefore always runs
+code that everyone can see on GitHub, without dropping teammates' approved work.
+(A comp-* tag can be deployed directly for competitions.)
 
 Hub logs are mirrored into logs/hub/ (git-ignored). Each deploy/log sync is
 appended to logs/deploy_history.jsonl with the git commit that was installed,
@@ -30,6 +34,7 @@ BEFORE leaving home Wi-Fi, so a pop-up can never strand you offline.
 """
 
 import json
+import urllib.request
 import os
 import platform
 import shutil
@@ -191,10 +196,22 @@ def build(cfg):
         ok, out = run([str(gradlew), "assembleDebug", "--offline"], timeout=900, cwd=REPO, env=env)
     apk = REPO / cfg["apk"]
     if not ok or not apk.exists():
-        print(out[-4000:])
+        print(build_errors(out))
         raise Fail("Build failed (see compiler output above). Nothing was installed.")
     log("Build OK.")
     return apk
+
+
+def build_errors(out, limit=40):
+    """Just the compiler errors and gradle's 'What went wrong' part, not hundreds of progress lines."""
+    lines = out.splitlines()
+    keep = [l for l in lines if ": error:" in l or l.startswith("e: ") or "FAILED" in l]
+    if "* What went wrong:" in out:
+        part = out.split("* What went wrong:", 1)[1].split("* Try:", 1)[0].strip().splitlines()
+        keep += ["What went wrong:"] + part[:12]
+    if not keep:
+        keep = lines[-30:]
+    return "\n".join(keep[:limit]) + ("\n... (%d more error lines)" % (len(keep) - limit) if len(keep) > limit else "")
 
 
 # ----------------------------- robot ----------------------------------------
@@ -240,6 +257,28 @@ def install(cfg, apk):
         log("Install failed: " + out.strip()[-500:])
         return False
     return True
+
+
+ROBOT_LAST = "/sdcard/FIRST/biobuzz_last_deploy.json"
+ROBOT_HISTORY = "/sdcard/FIRST/biobuzz_deploy_history.jsonl"
+
+
+def record_on_robot(cfg, entry):
+    """Leave the install record on the Control Hub itself, so any laptop can see what's installed."""
+    tmp = REPO / "logs" / ".last_deploy.json"
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    tmp.write_text(json.dumps(entry))
+    ok, _ = adb(cfg, "push", str(tmp), ROBOT_LAST, timeout=30)
+    if ok:
+        adb(cfg, "shell", f"cat {ROBOT_LAST} >> {ROBOT_HISTORY}; echo >> {ROBOT_HISTORY}", timeout=20)
+    else:
+        log("Note: couldn't write the install record to the robot.")
+
+
+def read_robot_record(cfg):
+    _, last = adb(cfg, "shell", "cat", ROBOT_LAST, timeout=20)
+    _, hist = adb(cfg, "shell", "tail", "-n", "10", ROBOT_HISTORY, timeout=20)
+    return last.strip(), hist.strip()
 
 
 def record_history(entry):
@@ -309,33 +348,43 @@ def cmd_logs(cfg):
 
 
 def git_guard(cfg, allow_offline):
-    """Guardrail: the robot only ever runs code that is committed AND on GitHub's competition branch.
-    Returns 'pushed' or 'offline-unpushed'. Raises Fail with instructions otherwise."""
+    """Guardrail: the robot only runs code that is committed, pushed to GitHub, and built on top of
+    the latest protected main branch. Returns 'pushed', 'tag' or 'offline-unpushed'; raises Fail otherwise."""
+    main_branch = cfg["main_branch"]
     branch = git("rev-parse", "--abbrev-ref", "HEAD")
-    want = cfg["competition_branch"]
-    if branch != want:
-        raise Fail(f"Refusing to deploy: on branch '{branch}', but the robot only runs '{want}'.\n"
-                   f"  Ask Claude to bring the change onto {want} (see docs/claude/GIT_WORKFLOW.md).")
     dirty = [l for l in git("status", "--porcelain").splitlines() if l.strip()]
     if dirty:
         raise Fail(f"Refusing to deploy: {len(dirty)} uncommitted change(s).\n"
                    "  Commit them first (Claude does this as part of 'upload it').")
-    online, _ = run(["git", "fetch", "origin", want], cwd=REPO, timeout=60)
+    if branch == "HEAD":  # detached: only allowed on a competition tag
+        tag = git("describe", "--exact-match", "--tags", "HEAD")
+        if tag.startswith("comp-"):
+            return "tag"
+        raise Fail("Refusing to deploy: not on a branch. Switch to your branch or check out a comp-* tag.")
+    online, _ = run(["git", "fetch", "origin"], cwd=REPO, timeout=60)
     if not online:
         if not allow_offline:
             raise Fail("Refusing to deploy: can't reach GitHub to check the code is up to date.\n"
                        "  If there's truly no internet (e.g. at a competition), rerun with --offline\n"
                        "  and push as soon as you're back online.")
-        log("WARNING: offline deploy. This code is NOT on GitHub yet; push it as soon as possible.")
+        log("WARNING: offline deploy. This code is NOT checked against GitHub; push it as soon as possible.")
         return "offline-unpushed"
-    behind = git("rev-list", "--count", f"HEAD..origin/{want}")
-    ahead = git("rev-list", "--count", f"origin/{want}..HEAD")
+    if not git("rev-parse", "--verify", "--quiet", f"origin/{branch}"):
+        raise Fail(f"Refusing to deploy: branch '{branch}' isn't on GitHub yet.\n"
+                   f"  Run: git push -u origin {branch}   (then retry).")
+    ahead = git("rev-list", "--count", f"origin/{branch}..HEAD")
+    behind = git("rev-list", "--count", f"HEAD..origin/{branch}")
     if behind not in ("", "0"):
-        raise Fail(f"Refusing to deploy: {behind} newer commit(s) from teammates are on GitHub.\n"
-                   "  Run: git pull --rebase   (then retry) so you don't overwrite their work on the robot.")
+        raise Fail(f"Refusing to deploy: {behind} newer commit(s) on GitHub's '{branch}'.\n"
+                   "  Run: git pull   (then retry).")
     if ahead not in ("", "0"):
         raise Fail(f"Refusing to deploy: {ahead} commit(s) not pushed yet.\n"
                    "  Run: git push   (then retry) so the robot matches GitHub.")
+    missing = git("rev-list", "--count", f"HEAD..origin/{main_branch}")
+    if missing not in ("", "0"):
+        raise Fail(f"Refusing to deploy: your branch is missing {missing} newer commit(s) from {main_branch}.\n"
+                   f"  Run: git merge origin/{main_branch}, build, git push   (then retry),\n"
+                   "  so testing your change doesn't remove teammates' approved work from the robot.")
     return "pushed"
 
 
@@ -345,24 +394,76 @@ def cmd_deploy(cfg):
     apk = build(cfg)
     commit, branch = git("rev-parse", "--short", "HEAD"), git("rev-parse", "--abbrev-ref", "HEAD")
 
+    entry = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "action": "deploy", "branch": branch,
+             "commit": commit, "github": sync, "laptop": platform.node(),
+             "git_user": git("config", "user.name")}
+
     def action():
         new = sync_logs(cfg)  # save the previous test's telemetry before replacing the code
         log("Installing...")
-        return install(cfg, apk), new
+        ok = install(cfg, apk)
+        if ok:
+            record_on_robot(cfg, entry)
+        return ok, new
 
     ok, new = on_robot(cfg, action)
-    record_history({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "action": "deploy", "ok": ok,
-                    "branch": branch, "commit": commit, "github": sync, "new_logs": new})
+    record_history(dict(entry, ok=ok, new_logs=new))
     if not ok:
         raise Fail("Install failed.")
-    log(f"Upload done ✅  ({branch} @ {commit}{'  NOT ON GITHUB YET' if sync != 'pushed' else ''})")
+    log(f"Upload done ✅  ({branch} @ {commit}{'  NOT CHECKED AGAINST GITHUB' if sync == 'offline-unpushed' else ''})")
     notify("Upload done ✅")
+
+
+def cmd_status(cfg):
+    preflight(cfg, needs_wifi=True)
+    last, hist = on_robot(cfg, lambda: read_robot_record(cfg))
+    print("\nInstalled on the robot now:\n  " + (last or "(no install record on the robot yet)"))
+    if hist:
+        print("Recent installs (oldest first):")
+        for line in hist.splitlines():
+            if line.strip():
+                print("  " + line.strip())
+
+
+def cmd_install_release(cfg):
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if len(args) < 2 or not args[1].startswith("comp-"):
+        raise Fail("Usage: auto_deploy.py install-release comp-<date>-<event>")
+    tag = args[1]
+    preflight(cfg, needs_wifi=True)
+    dest = REPO / "logs" / "releases" / f"TeamCode-{tag}.apk"
+    if not dest.exists():
+        url = f"https://github.com/{cfg['github_repo']}/releases/download/{tag}/TeamCode-{tag}.apk"
+        log(f"Downloading {tag} from GitHub...")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            urllib.request.urlretrieve(url, dest)
+        except Exception as e:
+            raise Fail(f"Couldn't download {url}: {e}\n  Does the release exist? (GitHub Actions makes one for each comp-* tag.)")
+    entry = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "action": "install-release", "tag": tag,
+             "laptop": platform.node(), "git_user": git("config", "user.name")}
+
+    def action():
+        new = sync_logs(cfg)
+        log(f"Installing release {tag}...")
+        ok = install(cfg, dest)
+        if ok:
+            record_on_robot(cfg, entry)
+        return ok, new
+
+    ok, new = on_robot(cfg, action)
+    record_history(dict(entry, ok=ok, new_logs=new))
+    if not ok:
+        raise Fail("Install failed.")
+    log(f"Release {tag} installed ✅")
+    notify(f"Release {tag} installed ✅")
 
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     command = args[0] if args else "deploy"
-    commands = {"deploy": cmd_deploy, "logs": cmd_logs, "build": cmd_build, "check": cmd_check}
+    commands = {"deploy": cmd_deploy, "logs": cmd_logs, "build": cmd_build, "check": cmd_check,
+                "status": cmd_status, "install-release": cmd_install_release}
     if command not in commands:
         sys.exit(__doc__)
     cfg = load_config()

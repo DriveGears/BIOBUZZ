@@ -23,7 +23,6 @@ import java.util.Locale;
  *   X  : re-zero IMU + pose (robot must be still)
  *   Left stick / right stick X : drive (mecanum, 40%)
  */
-@Disabled
 @TeleOp(name = "ODO CALIBRATION", group = "TeleOp")
 public class OdometryCalibration extends LinearOpMode {
 
