@@ -19,7 +19,7 @@ Verify against the code before relying on a detail here; the code wins.
 | `outtake` | shooter flywheel | REVERSE, FLOAT, software PIDF in `shooterSubsystem` (RUN_WITHOUT_ENCODER) |
 | `transfer` | feeder | REVERSE, BRAKE |
 | `intake` | intake | REVERSE, BRAKE |
-| `turret` | turret motor | software PD in `turretSubsystem`, encoder limits −270 / 690 ticks, 2.10 ticks/deg (measured 2026-12-18) |
+| `turret` | turret motor | software PD in `turretSubsystem`, encoder limits −350 / 290 ticks (mechanically checked by Edward 2026-12-20), 2.10 ticks/deg (measured 2026-12-18) |
 | `shooterLED` | goBILDA RGB indicator (servo PWM 600–2400 µs) | shooter owns on/off, turret owns colour |
 | `limelight` | Limelight 3A | AprilTag pipeline 1 (pipeline 6 for pollen capture) |
 | `odo` | goBILDA Pinpoint | configured/zeroed/seeded from `OdometryConfig` at INIT |
