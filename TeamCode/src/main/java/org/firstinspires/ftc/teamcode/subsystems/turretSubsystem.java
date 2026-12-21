@@ -1,10 +1,12 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.acmerobotics.dashboard.config.Config;
+import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.hardware.Hardware;
+import org.firstinspires.ftc.teamcode.hardware.OdometryConfig;
 import org.firstinspires.ftc.teamcode.subsystems.turret.BankAim;
 import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterAimCalculator;
 import org.firstinspires.ftc.teamcode.subsystems.turret.ClusterSelector;
@@ -17,6 +19,7 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.LandmarkTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.LimelightPipeline;
 import org.firstinspires.ftc.teamcode.subsystems.turret.MotionDetector;
 import org.firstinspires.ftc.teamcode.subsystems.turret.OdometryTracker;
+import org.firstinspires.ftc.teamcode.subsystems.turret.OdometryShotRange;
 import org.firstinspires.ftc.teamcode.subsystems.turret.SoftLimits;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TrackingStateMachine;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TransitionEvents;
@@ -66,12 +69,12 @@ public class turretSubsystem {
      * then tapers the bias to zero at the rear for continuous full-turn wrapping.
      * Encoder gearing remains calibrated separately with TICKS_PER_DEGREE.
      */
-    public static double AIM_ANGLE_SCALE = 1.01;
+    public static double AIM_ANGLE_SCALE = 1.02;
 
     /**
      * Constant left/right calibration applied after AIM_ANGLE_SCALE.
      * Positive values move the requested target toward increasing turret ticks.
-     * Use the turret test OpMode's live trim t5go find this value, then copy the
+     * Use the turret test OpMode's live trim to find this value, then copy the
      * resulting total offset here for competition.
      */
     public static double AIM_OFFSET_DEG = 0.0;
@@ -91,8 +94,8 @@ public class turretSubsystem {
 
     /** Encoder safety limits. */
     // Measured by hand 2026-12-18 (20261218_183719_testteleop): safe ends -296 / +716, 25-tick margin.
-    public static final int MIN_TURRET_TICKS = -350;
-    public static final int MAX_TURRET_TICKS = 290;
+    public static final int MIN_TURRET_TICKS = -390;
+    public static final int MAX_TURRET_TICKS = 330;
     /** A true relative-position overrun stops all power until the turret is safely re-zeroed. */
     public static final int HARD_LIMIT_OVERRUN_TICKS = 25;
     public static final double MAX_TURRET_POWER = 0.90;
@@ -329,6 +332,9 @@ public class turretSubsystem {
     private FlightRecorder rec;
     private int lastTicks;
     private long loopCount;
+    private long rangeReferenceEpoch;
+    private final OdometryShotRange shooterRange = new OdometryShotRange();
+    private boolean odometryRangeEnabled;
     private double dbgDtMs;
     private double dbgOdoUs, dbgVisionUs, dbgControlUs, dbgUpdateUs;
     private boolean hardLimitFault;
@@ -470,6 +476,7 @@ public class turretSubsystem {
 
         long t0 = System.nanoTime();
         if (odometry.update(loopCount)) {
+            rangeReferenceEpoch++;
             // A forced pose resync changes the coordinate frame underneath the
             // saved field point, so discard it instead of steering to stale coordinates.
             fusion.invalidate();
@@ -500,6 +507,11 @@ public class turretSubsystem {
         indicator.update(autoAimEnabled, readiness.isReady(), tracking.getState());
         transitions.update(currentTicks, tracking.getState(), tracking.getReason(), hardLimitFault);
         sampleCurrentAndBattery(nowMs);
+        OdometryShotRange.Sample rangeSample = sampleShotRange();
+        rangeSample.healthy &= Double.isFinite(dtSeconds) && dtSeconds > 0 && dtSeconds <= 0.150
+                && lastBatteryV >= 10.5 && robot.odo != null
+                && robot.odo.getDeviceStatus() == GoBildaPinpointDriver.DeviceStatus.READY;
+        shooterRange.update(rangeSample, odometryRangeEnabled);
         long t3 = System.nanoTime();
 
         dbgOdoUs = (t1 - t0) / 1000.0;
@@ -538,6 +550,8 @@ public class turretSubsystem {
     /** Adds every turret diagnostic column to the current recorder row. */
     public void logTo(FlightRecorder r) {
         TurretTelemetry.logTo(r, this, parts);
+        shooterRange.logTo(r, odometryRangeEnabled,
+                distance.isInitialized() ? distance.getFilteredIn() : Double.NaN);
     }
 
     /** Kept for TurretSubsystemConstantsTest, which calls it by reflection. */
@@ -546,6 +560,7 @@ public class turretSubsystem {
     }
 
     private void resetMeasurementHistory(boolean preserveFieldTarget) {
+        rangeReferenceEpoch++;
         vision.resetMeasurements();
         distance.reset();
         if (!preserveFieldTarget) {
@@ -684,13 +699,40 @@ public class turretSubsystem {
     }
     public double getFusedDistanceIn() { return fusion.getDistanceIn(); }
     /**
-     * Range used by the shooter RPM table. This is measured only from the selected
-     * target CELL tags. Helper/landmark tags and odometry may steer the turret, but
-     * they must never change shooter RPM. If the target tags disappear, retain the
-     * last trusted target-tag range until those target tags return.
+     * Default RPM range comes only from selected CELL tags and holds through target loss.
+     * Explicit per-instance trials can propagate that CELL's independent anchor with
+     * odometry; those callers must enforce isShotRangeFeedAllowed before forward feeding.
+     * Helper/landmark tags never seed this RPM range.
      */
     public double getShooterDistanceIn() {
-        return distance.getFilteredIn();
+        return odometryRangeEnabled ? shooterRange.getSelectedIn() : distance.getFilteredIn();
+    }
+    public OdometryShotRange getShotRangeTrial() { return shooterRange; }
+    public boolean isShotRangeFeedAllowed() { return !odometryRangeEnabled || shooterRange.isFeedAllowed(); }
+    public void setOdometryRangeEnabled(boolean enabled) {
+        if (enabled == odometryRangeEnabled) return;
+        odometryRangeEnabled = enabled;
+        event("SHOT_RANGE_MODE enabled=" + enabled + " caller_must_enforce_feed_guard=true");
+    }
+    public OdometryShotRange.Sample sampleShotRange() {
+        OdometryShotRange.Sample sample = new OdometryShotRange.Sample();
+        sample.nowMs = clock.milliseconds();
+        sample.referenceEpoch = rangeReferenceEpoch;
+        sample.calibrationSignature = java.util.Arrays.hashCode(new double[]{
+                CAMERA_HEIGHT_IN, CAMERA_UP_ANGLE_DEG, CAMERA_UPSIDE_DOWN ? 1 : 0,
+                CAMERA_LEFT_OF_SHOOTER_IN, DEFAULT_TAG_HEIGHT_IN, CLUSTER_AIM_POINT_ABOVE_TAGS_IN,
+                CLUSTER_AIM_POINT_FORWARD_OF_TAGS_IN, TICKS_PER_DEGREE, AIM_DIRECTION_SIGN,
+                ODOMETRY_BEARING_SIGN, ODOMETRY_FORWARD_SIGN, ODOMETRY_LEFT_SIGN, ODOMETRY_HEADING_SIGN,
+                OdometryConfig.TURRET_PIVOT_FORWARD_IN, OdometryConfig.TURRET_PIVOT_LEFT_IN});
+        sample.cluster = selector.getSelectedFirstId();
+        sample.rawPose = getRawOdometryPose();
+        sample.healthy = odometry.isPoseValid() && odometry.isRateValid()
+                && !VISION_POSE_FUSION_ENABLED && !isPoseFusionApplied() && !hardLimitFault;
+        sample.odometryAgeMs = getOdometryAgeMs();
+        sample.frozen = distance.isFrozenAfterShot();
+        sample.baselineIn = distance.isInitialized() ? distance.getFilteredIn() : Double.NaN;
+        sample.observation = vision.getShotRangeObservation();
+        return sample;
     }
     public double getRobotForwardVelocityInPerSec() { return odometry.getForwardVelocityInPerSec(); }
     public double getRobotLeftVelocityInPerSec() { return odometry.getLeftVelocityInPerSec(); }

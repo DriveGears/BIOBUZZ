@@ -31,7 +31,7 @@ import threading
 import time
 import tkinter as tk
 from pathlib import Path
-from tkinter import messagebox
+from tkinter import filedialog, messagebox
 from tkinter.scrolledtext import ScrolledText
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -39,6 +39,7 @@ from pose_view_data import (ReplayLog, ReplayPlayer, cluster_ids, hive_state_lab
                             ray_endpoint, rpm_bar_state, tag_display_position)
 from shot_notes import ShotJournal, ShotSession, default_notes_path, shot_anchor
 from shot_notes_panel import ShotNotesPanel
+from pose_viewer_desktop import WindowsFileDrop, csv_path
 
 FIELD_IN = 144.0
 TRAIL_S = 8.0
@@ -194,7 +195,9 @@ def live_source(host, port, output, raw, stop):
 
 # ---------- drawing ----------
 class View:
-    def __init__(self, root, messages, mode="simple", player=None, overrides=None, notes_path=None, endpoint=None):
+    def __init__(self, root, messages, mode="simple", player=None, overrides=None, notes_path=None, endpoint=None,
+                 open_csv=None, go_live=None):
+        self.closed = False
         self.messages = messages
         self.player = player
         self.replay = player is not None
@@ -227,6 +230,11 @@ class View:
                            activebackground=BACKGROUND).pack(side="left")
         tk.Button(controls, text="Clear trails", command=self.clear_trails).pack(side="left", padx=8)
         tk.Button(controls, text="Shot notes", command=self.open_shot_notes).pack(side="left", padx=(0, 8))
+        if open_csv:
+            tk.Button(controls, text="Open CSV / Ctrl+O", command=open_csv).pack(side="left", padx=4)
+        if go_live:
+            tk.Button(controls, text="Live robot", command=go_live).pack(side="left", padx=4)
+        root.bind("<space>", lambda event: self.toggle_pause() if self.replay else None)
         if self.replay:
             self.pause_button = tk.Button(controls, text="Pause", command=self.toggle_pause)
             self.pause_button.pack(side="left")
@@ -303,6 +311,11 @@ class View:
                                 justify="left", font=("TkFixedFont", 10))
         self.readout.pack(fill="x", padx=8, pady=4)
         root.after(50, self.tick)
+
+    def close(self):
+        self.closed = True
+        if self.notes_panel is not None:
+            self.notes_panel.close()
 
     def open_shot_notes(self):
         if self.notes_panel is None:
@@ -415,6 +428,8 @@ class View:
         return ox + x * s, oy - y * s, s
 
     def tick(self):
+        if self.closed:
+            return
         try:
             for unused in range(2000):
                 item = self.messages.get_nowait()
@@ -673,7 +688,11 @@ class View:
                 ("RPM readiness", ready, ready_tone if ready != "NOT READY" else "warning"),
                 ("Feed command", feed_text, "warning" if feed_text == "ON" else "muted"),
                 ("Flywheel output", display("shoot_power", digits=2), "normal"),
-                ("Shooter range", display("vis_dist_in", " in"), "normal"),
+                ("Vision RPM range", display("vis_dist_in", " in"), "normal"),
+                ("Range trial", "UNKNOWN" if frame.value("test_range_enabled") is None else "ACTIVE RPM" if frame.value("test_range_enabled") else "SHADOW only", "normal"),
+                ("Odo estimate / used", f"{display('test_range_estimate_in')} / {display('test_range_selected_in')} in", "normal"),
+                ("Odo range valid", "UNKNOWN" if frame.value("test_range_valid") is None else "YES" if frame.value("test_range_valid") else "NO - check DS reason", "normal"),
+                ("Range anchor age", display("test_range_age_ms", " ms", digits=0), "muted"),
                 ("Raw / anchor range", f"{display('vis_dist_raw_in')} / {display('fus_dist_in')} in", "muted"),
                 ("Range state", frozen, frozen_tone),
                 ("", "Red = RPM above target. A dip is a possible shot, not an exit sensor.", "muted")]),
@@ -720,26 +739,143 @@ class View:
                             for title, rows in View.advanced_sections(frame, selected, visible, used))
 
 
+class ViewerApp:
+    def __init__(self, root, options, player=None):
+        self.root = root
+        self.options = options
+        self.events = queue.Queue()
+        self.stop = threading.Event()
+        self.view = None
+        self.drop = None
+        self.request = 0
+        self.closed = False
+        self.poll_id = None
+        self.overrides = {} if options.ticks_per_degree is None else {"turret.TICKS_PER_DEGREE": options.ticks_per_degree}
+        self.show(player, options.notes)
+        root.bind("<Control-o>", lambda event: self.choose_csv())
+        root.bind("<Control-O>", lambda event: self.choose_csv())
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        if sys.platform == "win32":
+            try:
+                self.drop = WindowsFileDrop(root, lambda paths: self.events.put(("files", paths)),
+                                            lambda error: self.events.put(("error", error)))
+            except OSError as error:
+                self.view.status.config(text=f"File drop unavailable ({error}); use Open CSV / Ctrl+O.")
+        self.poll_id = root.after(100, self.poll)
+
+    def can_switch(self):
+        panel = self.view.notes_panel if self.view else None
+        return not (panel and panel.session.pending) or messagebox.askyesno(
+            "Pending shot outcome", "A release still needs an outcome. Switch sources anyway? Saved notes stay unchanged.",
+            parent=self.root)
+
+    def show(self, player, notes_path=None):
+        mode = self.view.mode.get() if self.view else self.options.mode
+        geometry = self.root.geometry() if self.view else None
+        self.stop.set()
+        if self.view:
+            self.view.close()
+        for widget in self.root.winfo_children():
+            widget.destroy()
+        messages = queue.Queue()
+        self.stop = threading.Event()
+        self.view = View(self.root, messages, mode=mode, player=player, overrides=self.overrides,
+                         notes_path=notes_path, endpoint=f"{self.options.host}:{self.options.port}",
+                         open_csv=self.choose_csv, go_live=self.go_live)
+        if geometry:
+            self.root.geometry(geometry)
+        if player:
+            self.root.title(f"BIOBUZZ poses - {player.recording.path.name}")
+        if player is None:
+            threading.Thread(target=live_source,
+                             args=(self.options.host, self.options.port, messages, self.options.raw, self.stop),
+                             daemon=True).start()
+
+    def choose_csv(self):
+        path = filedialog.askopenfilename(parent=self.root, title="Open robot loop CSV",
+                                          filetypes=[("Robot loop CSV", "*.csv"), ("All files", "*.*")])
+        if path:
+            self.open_csv([path])
+
+    def open_csv(self, paths):
+        try:
+            path = csv_path(paths)
+        except (OSError, ValueError) as error:
+            messagebox.showerror("Cannot open recording", str(error), parent=self.root)
+            return
+        self.request += 1
+        request = self.request
+        speed = self.view.player.speed if self.view.player else self.options.speed
+        self.view.status.config(text=f"Indexing {path.name}... current source stays open until ready.")
+
+        def load():
+            try:
+                player = ReplayPlayer(ReplayLog(path, overrides=self.overrides), speed)
+                self.events.put(("loaded", request, player))
+            except (OSError, ValueError, csv.Error, UnicodeError) as error:
+                self.events.put(("load_error", request, str(error)))
+        threading.Thread(target=load, daemon=True).start()
+
+    def go_live(self):
+        if self.can_switch():
+            self.request += 1
+            self.show(None)
+
+    def poll(self):
+        if self.closed:
+            return
+        try:
+            for unused in range(100):
+                event = self.events.get_nowait()
+                if event[0] == "files":
+                    self.open_csv(event[1])
+                elif event[0] == "error":
+                    messagebox.showerror("File drop failed", event[1], parent=self.root)
+                elif event[1] == self.request:
+                    if event[0] == "loaded" and self.can_switch():
+                        self.show(event[2])
+                    elif event[0] == "load_error":
+                        self.view.status.config(text="Recording not opened; previous source retained.")
+                        messagebox.showerror("Cannot open recording", event[2], parent=self.root)
+        except queue.Empty:
+            pass
+        self.poll_id = self.root.after(100, self.poll)
+
+    def close(self):
+        self.closed = True
+        self.request += 1
+        self.stop.set()
+        if self.poll_id is not None:
+            self.root.after_cancel(self.poll_id)
+        if self.view:
+            self.view.close()
+        if self.drop:
+            self.drop.close()
+        self.root.destroy()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--host", default="192.168.43.1")
     ap.add_argument("--port", type=int, default=8000, help="FTC Dashboard WebSocket port")
     ap.add_argument("--raw", action="store_true", help="print the raw messages (debugging)")
     ap.add_argument("--log", help="replay a *_teleop_loop.csv instead of connecting")
+    ap.add_argument("csv", nargs="?", help="CSV opened by dropping onto the launcher/shortcut")
     ap.add_argument("--speed", type=float, default=1.0, help="replay speed")
     ap.add_argument("--mode", choices=("simple", "advanced"), default="simple")
     ap.add_argument("--config", help="replay config file (default: matching *_config.txt)")
     ap.add_argument("--notes", help="shot annotation .jsonl path (default: beside replay CSV, or logs/shot_notes/ live)")
     ap.add_argument("--ticks-per-degree", type=float, help="encoder scale override when telemetry/config lacks it")
     a = ap.parse_args()
+    if a.csv and a.log:
+        ap.error("use either a CSV filename or --log, not both")
+    a.log = a.log or a.csv
     if not math.isfinite(a.speed) or a.speed <= 0:
         ap.error("--speed must be finite and greater than zero")
     if a.ticks_per_degree is not None and (not math.isfinite(a.ticks_per_degree) or a.ticks_per_degree <= 0):
         ap.error("--ticks-per-degree must be finite and greater than zero")
     if a.notes and Path(a.notes).suffix.lower() != ".jsonl":
         ap.error("--notes must be a companion .jsonl file, not the raw robot log")
-    messages = queue.Queue()
-    stop = threading.Event()
     overrides = {} if a.ticks_per_degree is None else {"turret.TICKS_PER_DEGREE": a.ticks_per_degree}
     player = None
     if a.log:
@@ -748,14 +884,12 @@ def main():
         except (OSError, ValueError, csv.Error, UnicodeError) as error:
             ap.error(f"cannot open replay: {error}")
     root = tk.Tk()
-    View(root, messages, mode=a.mode, player=player, overrides=overrides, notes_path=a.notes,
-         endpoint=f"{a.host}:{a.port}")
-    if player is None:
-        threading.Thread(target=live_source, args=(a.host, a.port, messages, a.raw, stop), daemon=True).start()
+    app = ViewerApp(root, a, player)
     try:
         root.mainloop()
     finally:
-        stop.set()
+        if not app.closed:
+            app.close()
 
 
 if __name__ == "__main__":

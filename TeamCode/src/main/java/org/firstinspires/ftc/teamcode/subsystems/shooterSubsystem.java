@@ -25,11 +25,11 @@ public class shooterSubsystem {
      */
     public static final double[] SHOT_DISTANCE_IN = {
             // Was 40, 60, 80 with tag height 50.9; remapped for 48.2 so each spot keeps its RPM.
-            35, 55, 75 // 36.45, 54.95, 73.44
+            35, 45, 55, 70 // 36.45, 54.95, 73.44
     };
     public static final double[]
             SHOT_RPM = {
-            3000, 2975, 3050 // 2975, 2975, 3000
+            3000, 3000, 3150, 3325 // 2975, 2975, 3000
     };
 
     // Competition PIDF defaults (RUN_WITHOUT_ENCODER motor mode).

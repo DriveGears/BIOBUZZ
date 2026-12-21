@@ -11,6 +11,17 @@ from dataclasses import dataclass, field
 
 TRACKING_STATES = ("MANUAL", "VISION", "LANDMARK", "ODOMETRY", "HOLD", "FAULT")
 LIVE_KEYS = {
+    "test_range_enabled": "range.enabled",
+    "test_range_valid": "range.valid",
+    "test_range_estimate_in": "range.estimate_in",
+    "test_range_selected_in": "range.selected_in",
+    "test_range_age_ms": "range.age_ms",
+    "test_range_feed_allowed": "range.feed_allowed",
+    "test_range_reason": "range.reason_code",
+    "test_solo_trial": "solo.trial",
+    "test_solo_route": "solo.route_code",
+    "test_solo_state": "solo.state_code",
+    "test_solo_pulses_started": "solo.pulses_started",
     "recorder_t_ms": "viewer.log_t_ms",
     "tur_ticks": "turret.current_ticks",
     "tur_control_target_ticks": "turret.target_ticks",
@@ -196,6 +207,15 @@ def replay_frame(row, config=None):
         if position is not None:
             poses["fused"] = position
     values = dict(row)
+    for canonical_key, solo_key in (("in_transfer_command", "test_solo_feed_power"),
+                                     ("shot_ready", "test_solo_feed_ready")):
+        if canonical_key not in values and solo_key in values:
+            values[canonical_key] = values[solo_key]
+    for key, value in row.items():
+        if key.startswith("tur_range_"):
+            values.setdefault("test_range_" + key.removeprefix("tur_range_"), value)
+    if number(row, "test_solo_raw_rpm") is not None:
+        values["shoot_actual_rpm"] = row["test_solo_raw_rpm"]
     values["raw_pose_available"] = int(raw is not None)
     return Frame(timestamp / 1000, poses, number(row, "odo_heading_deg"), values, config or {})
 

@@ -9,6 +9,7 @@ from shot_notes import OUTCOMES, anchor_status
 class ShotNotesPanel:
     def __init__(self, root, session, anchor_provider):
         self.session = session
+        self.refresh_after_id = None
         self.anchor_provider = anchor_provider
         self.window = tk.Toplevel(root)
         self.window.title("BIOBUZZ shot notes — operator observations")
@@ -78,7 +79,12 @@ class ShotNotesPanel:
         except (OSError, ValueError):
             text, color = "SNAPSHOT UNAVAILABLE - reopen the recording or check the live stream", "#b91c1c"
         self.telemetry_status.config(text=text, foreground=color)
-        self.window.after(500, self.refresh_telemetry)
+        self.refresh_after_id = self.window.after(500, self.refresh_telemetry)
+
+    def close(self):
+        if self.refresh_after_id is not None:
+            self.window.after_cancel(self.refresh_after_id)
+        self.window.destroy()
 
     def show(self):
         self.window.deiconify()

@@ -85,3 +85,5 @@ tools/deploy/deploy.local.json
 __pycache__/
 docs/claude/CODE_MAP.md
 docs/claude/LOG_COLUMNS.md
+/BIOBUZZ Pose Viewer.lnk
+/docs/next-workshop-vision-odom.md
