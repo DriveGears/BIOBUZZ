@@ -13,7 +13,12 @@ at all. Each of those is lost work or a bug waiting to happen.
 ## 1. Protected master, one branch per student, approval to merge
 
 - **`master` is protected on GitHub**: changes reach it only by pull request, after the
-  automatic build passes and the lead (`nikitaartsim`) approves. Claude never pushes to
+  automatic build passes and a lead approves.
+- **Leads** (decision 0005): **Nikita** (`nikitaartsim`), **Kayla** (`Kayla0129`) and **Edward**
+  (`edwradical`). Each is a GitHub admin and code owner, so any one of them can approve a pull
+  request and give the OK for protected changes (safety limits such as the turret soft limits,
+  competition OpModes, `protected_values.json`). Wherever these docs say "the lead", any of the
+  three counts. Nobody approves their own pull request. Claude never pushes to
   master, never approves or merges a PR, and never bypasses protection (even on an admin laptop).
 - **Each student works on their own branch** `<firstname>/<topic>`, created from the latest
   `origin/master`, and pushes to it freely. **One active branch per person, one topic per

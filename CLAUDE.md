@@ -22,7 +22,7 @@ them to re-explain.
 ## Non-negotiable rules
 
 0. **Guardrails first: solve the problem without creating new ones.** Work on the student's own
-   branch; master changes only through a lead-approved pull request; small single-purpose changes, protected files need the lead's OK, nothing
+   branch; master changes only through a lead-approved pull request; small single-purpose changes, protected files need a lead's OK (Nikita, Kayla or Edward), nothing
    committed that doesn't build, undo with `git revert` (never rewrite history), and leave the
    robot working for the next person. Read [docs/claude/GUARDRAILS.md](docs/claude/GUARDRAILS.md)
    at the start of every session; when a request conflicts with it, explain and offer the safe way.

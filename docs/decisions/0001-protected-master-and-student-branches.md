@@ -1,5 +1,7 @@
 # 0001: Protected master, one branch per student, lead approval
 
+> Approver part replaced by [0005](0005-three-leads.md): any of three leads approves.
+
 Status: Accepted
 Date: 2026-12-15
 Decided by: nikitaartsim (programming lead)
