@@ -233,11 +233,16 @@ public abstract class TwoTipAuto extends OpMode {
         rec.writeConfig(cfg);
         rec.event("--- ODOMETRY INIT ---\n" + robot.getOdometryReport());
         turret.setRecorder(rec);
+        // One hub read per loop, like TeleOp; beginLoop() refreshes it. Without this every encoder
+        // read is its own hub call and the auto loop ran ~36 ms vs ~15 ms in TeleOp, which made
+        // the turret overshoot and oscillate (flower2, 20261222_131504_auto).
+        robot.enableManualBulkReads();
         loopTimer.reset();
     }
 
     @Override
     public void init_loop() {
+        robot.beginLoop();
         turret.setAlliance(competitionAlliance());
         follower.update();
         telemetry.addData("Status", "Ready - Keep robot still before Play");
@@ -273,6 +278,7 @@ public abstract class TwoTipAuto extends OpMode {
 
     @Override
     public void loop() {
+        robot.beginLoop();
         double dtSeconds = loopTimer.seconds();
         loopTimer.reset();
         Scheduler.execute();
