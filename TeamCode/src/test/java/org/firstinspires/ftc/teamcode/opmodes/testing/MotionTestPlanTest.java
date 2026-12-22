@@ -43,6 +43,19 @@ public class MotionTestPlanTest {
     }
 
     @Test
+    public void flower2PlanNeverTurnsAndCompletesWithinLimits() {
+        for (MotionTestPlan.Step s : MotionTestPlan.flower2Plan()) {
+            assertTrue("no turn steps", s.kind != MotionTestPlan.Kind.TURN);
+        }
+        double[] max = new double[2], end = new double[2];
+        MotionTestPlan plan = run(new MotionTestPlan(MotionTestPlan.flower2Plan()), 1.0, max, end);
+        assertTrue(plan.isDone());
+        assertNull(plan.getAbortReason());
+        assertTrue("strafe stayed inside 12 in + margin", max[0] <= 12 + MotionTestPlan.SAFETY_MARGIN_IN);
+        assertEquals(0.0, max[1], 1e-9);
+    }
+
+    @Test
     public void worksWhicheverWayTheMotorsAreWired() {
         double[] max = new double[2], end = new double[2];
         MotionTestPlan plan = run(new MotionTestPlan(MotionTestPlan.standardPlan()), -1.0, max, end);

@@ -88,6 +88,21 @@ public final class MotionTestPlan {
         return Collections.unmodifiableList(s);
     }
 
+    /**
+     * Flower2 check: the turret holds a far angle (about +300 ticks, hive behind the robot) where
+     * the 2 Tips auto oscillated (20261222_131504_auto). Long still holds to measure settling,
+     * plus small strafes only: turns would push the target past the +330 soft limit.
+     */
+    public static List<Step> flower2Plan() {
+        List<Step> s = new ArrayList<>();
+        s.add(Step.hold(6.0));
+        s.add(Step.strafe(0.45, 12, 2));
+        s.add(Step.hold(4.0));
+        s.add(Step.strafe(0.65, 12, 2));
+        s.add(Step.hold(4.0));
+        return Collections.unmodifiableList(s);
+    }
+
     private final List<Step> steps;
     private int stepIndex = -1;
     private double stepStartS;
