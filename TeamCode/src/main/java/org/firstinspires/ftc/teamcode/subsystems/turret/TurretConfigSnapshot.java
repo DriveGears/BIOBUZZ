@@ -22,6 +22,8 @@ public final class TurretConfigSnapshot {
         m.put("turret.FUSE_TRUST_SIGMA_IN", String.valueOf(FUSE_TRUST_SIGMA_IN));
         m.put("turret.MIN_TURRET_TICKS", String.valueOf(MIN_TURRET_TICKS));
         m.put("turret.MAX_TURRET_TICKS", String.valueOf(MAX_TURRET_TICKS));
+        m.put("turret.LIMIT_TARGET_INSET_TICKS", String.valueOf(LIMIT_TARGET_INSET_TICKS));
+        m.put("turret.LIMIT_SWING_HOLD_TICKS", String.valueOf(LIMIT_SWING_HOLD_TICKS));
         m.put("turret.AIM_ANGLE_SCALE", String.valueOf(AIM_ANGLE_SCALE));
         m.put("turret.AIM_OFFSET_DEG", String.valueOf(AIM_OFFSET_DEG));
         m.put("turret.CAMERA_HEIGHT_IN", String.valueOf(CAMERA_HEIGHT_IN));
