@@ -69,7 +69,10 @@ public class turretSubsystem {
      * then tapers the bias to zero at the rear for continuous full-turn wrapping.
      * Encoder gearing remains calibrated separately with TICKS_PER_DEGREE.
      */
-    public static double AIM_ANGLE_SCALE = 1.02;
+    // 2026-12-22 Kayla: 1.02 -> 1.01. Locked on tags 30-33 from left of the hive (bearing about
+    // +110 deg), 1.02 added +1.4 deg and aimed slightly right (20261222_120217_auto); 1.01 adds
+    // +0.7 deg. Rollback: 1.02 (Edward, turret-tune 431d68f).
+    public static double AIM_ANGLE_SCALE = 1.01;
 
     /**
      * Constant left/right calibration applied after AIM_ANGLE_SCALE.
