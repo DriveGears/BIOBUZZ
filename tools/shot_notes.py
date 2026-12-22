@@ -15,6 +15,9 @@ OUTCOMES = (
     ("long", "Long / went past"), ("misfeed", "No exit / misfeed"), ("unclear", "Unclear"),
 )
 SNAPSHOT_KEYS = (
+    "test_range_enabled", "test_range_valid", "test_range_estimate_in", "test_range_selected_in",
+    "test_range_age_ms", "test_range_reason", "test_range_feed_allowed",
+    "test_solo_trial", "test_solo_route", "test_solo_state", "test_solo_pulses_started",
     "tur_ticks", "tur_requested_target_ticks", "tur_control_target_ticks", "tur_pos_err",
     "tur_vel_filt", "tur_tgt_vel", "tur_power", "tur_auto", "aim_source",
     "tur_target_clamped", "tur_target_wrapped", "tur_near_stall_hold", "tur_hard_limit_fault",

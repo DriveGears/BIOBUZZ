@@ -10,7 +10,7 @@
     {
       "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/turretSubsystem.java",
       "name": "MAX_TURRET_TICKS",
-      "value": "290",
+      "value": "330",
       "why": "turret soft limit: past it the turret hits its hard stop and can pull wires"
     },
     {

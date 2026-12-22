@@ -73,6 +73,8 @@ public final class TurretConfigSnapshot {
         m.put("turret.ODOMETRY_LEFT_SIGN", String.valueOf(ODOMETRY_LEFT_SIGN));
         m.put("turret.ODOMETRY_HEADING_SIGN", String.valueOf(ODOMETRY_HEADING_SIGN));
         m.put("turret.ODOMETRY_BEARING_SIGN", String.valueOf(ODOMETRY_BEARING_SIGN));
+        m.putAll(OdometryShotRange.configSnapshot());
+        m.put("range.opt_in_default", "false");
         return m;
     }
 }

@@ -5,6 +5,52 @@ This tool reads telemetry/logs only. It cannot command motors or enable fusion.
 
 ## Start here
 
+### Open a CSV without typing a command
+
+- **Restart the viewer once** to load these new controls. Click **Open CSV / Ctrl+O**, or on
+  Windows drag ONE saved loop CSV from Explorer onto the open viewer window. It switches to
+  replay with its matching config, timeline, speed controls and companion shot-notes path.
+- Indexing runs in the background. A bad/non-CSV recording leaves your current source open;
+  dropping several files asks you to choose one. Switching resets old trails/pose/RPM state
+  and stops the old live reader, so live packets cannot mix with replay. An unfinished shot
+  outcome prompts before switching. Saved CSV/config/notes are never rewritten.
+- **Live robot** returns to the configured host/port. Reopening a CSV needs no robot connection.
+- Native Windows drop uses the standard library and
+  [WM_DROPFILES](https://learn.microsoft.com/en-us/windows/win32/shell/wm-dropfiles) /
+  [DragQueryFileW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-dragqueryfilew).
+  If Windows blocks dropping (for example differing process elevation), use Open CSV.
+  Other platforms retain Open CSV/Ctrl+O; no extra Python package is required.
+
+### Windows shortcut / taskbar
+
+Created locally: **BIOBUZZ Pose Viewer.lnk** in the project root. Double-click it to open
+Advanced mode without a console, then drop a CSV into the window. You can also drop a CSV
+onto the shortcut to launch a new replay instance. This shortcut is per-laptop and ignored
+by Git; it does not install anything or change file associations.
+
+To recreate on another laptop, from the project terminal:
+
+```powershell
+powershell -File tools/create_pose_viewer_shortcut.ps1
+```
+
+Use `-Pythonw "C:\path\to\pythonw.exe"` for a particular interpreter or `-Force` to replace
+the existing shortcut. It requires Python with Tkinter, not just a broken Store alias.
+
+Right-click the shortcut -> **Show more options -> Pin to taskbar**, if Windows offers it.
+Pin the shortcut, not pythonw.exe alone: the script arguments matter. Verify the pinned item
+reopens BIOBUZZ before relying on it; pinning itself is a manual Windows action and has NOT
+been verified automatically. If your Windows menu does not offer pinning, use the same
+double-click shortcut meanwhile. No taskbar/Start-menu changes were made automatically.
+
+The CSV parser accepts an optional positional filename, so this also works:
+
+```powershell
+python tools/live_pose_view.py --mode advanced "C:\path with spaces\run_loop.csv"
+```
+
+### Terminal commands
+
 From the BIOBUZZ project terminal:
 
 ```powershell
@@ -12,7 +58,10 @@ python tools/live_pose_view.py
 python tools/live_pose_view.py --mode advanced
 ```
 
-Live mode requires robot Wi-Fi `20261-RC` and an OFFICIAL RED/BLUE TeleOp running.
+Live mode requires robot Wi-Fi `20261-RC` and an OFFICIAL RED/BLUE TeleOp or
+`RED Solo Moving Shot Test` running. See the [solo operator guide](SOLO_MOVING_SHOT_TEST.md)
+for normal red controls plus one-button out-and-back paths and trial logging. The new mode also
+publishes trial IDs/recorder clock; replay reads its feed and raw coasting-RPM columns.
 Default Dashboard WebSocket address is `192.168.43.1:8000`; override with `--host`/`--port`.
 Dashboard's browser page is separate: `http://192.168.43.1:8080/dash`.
 Do not move the robot solely because a GUI has connected. Keep shooter/feeders OFF for localization checks.
@@ -49,6 +98,12 @@ python tools/live_pose_view.py --mode advanced --log "C:\Users\edwar\Downloads\2
 - If encoder calibration is missing, the viewer warns that 2.10 ticks/degree is assumed.
   Use `--ticks-per-degree 1.77` only for a recording/robot actually calibrated that way.
   An explicit live calibration value takes precedence over this fallback.
+
+New shared turret recordings include tur_range_* comparison columns in any OpMode using
+turret.logTo; Advanced replay reads these as well as the earlier solo test_range_* names.
+Active RPM range is still opt-in only in the solo test until competition feed guards are
+approved. Official live packets that do not publish range-trial fields show UNKNOWN, not
+invented values. Range mode/estimate/selected/age/reason also accompany saved shot snapshots.
 
 ## Shot notes: record the result, not just the telemetry
 

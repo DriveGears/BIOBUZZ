@@ -40,6 +40,7 @@ public final class VisionTracker {
     private double filteredTxDeg;
     private double lastRobotBearingDeg = Double.NaN;
     private boolean targetVisible;
+    private OdometryShotRange.Observation shotRangeObservation;
     /** Direct frame and fused field target currently agree, so prediction is safe. */
     private boolean directVisionFusionTrusted;
     private int stableAimFrames;
@@ -74,6 +75,7 @@ public final class VisionTracker {
     }
 
     public void update(double nowMs, int currentTicks) {
+        shotRangeObservation = null;
         newFrameThisLoop = false;
         tagAngleLog.clear();
         visionPose = VisionPoseEstimator.Result.NONE;
@@ -202,6 +204,13 @@ public final class VisionTracker {
                     nowMs, targetMeasurement, "target");
             directVisionFusionTrusted = accepted;
             if (accepted) {
+                double[] rawCapturePose = p.odometry.rawPoseAt(captureTimeMs);
+                if (rawCapturePose != null) {
+                    double[] rangeTarget = TurretMath.fieldPointFromBearing(
+                            rawCapturePose, bearingAtCaptureDeg, fusionDistanceIn);
+                    shotRangeObservation = new OdometryShotRange.Observation(captureTimeMs,
+                            p.selector.getSelectedFirstId(), rangeTarget[0], rangeTarget[1]);
+                }
                 p.landmarks.learnLinks(nowMs, captureTimeMs, ticksAtCapture,
                         targetMeasurement, candidates, p.selector.getSelectedFirstId());
             }
@@ -263,6 +272,7 @@ public final class VisionTracker {
 
     /** Forget frame history and the last solution (new target, re-zero, auto-aim toggle). */
     public void resetMeasurements() {
+        shotRangeObservation = null;
         lastFrameTimestamp = -1;
         visionTargetTicks = Double.NaN;
         visionSolutionTimeMs = -1;
@@ -274,6 +284,7 @@ public final class VisionTracker {
 
     /** Alliance changed: no target is visible until the next frame says so. */
     public void clearTarget() {
+        shotRangeObservation = null;
         targetVisible = false;
         directVisionFusionTrusted = false;
     }
@@ -282,6 +293,7 @@ public final class VisionTracker {
         stableAimFrames = 0;
     }
 
+    public OdometryShotRange.Observation getShotRangeObservation() { return shotRangeObservation; }
     public boolean isTargetVisible() { return targetVisible; }
     public boolean isDirectVisionFusionTrusted() { return directVisionFusionTrusted; }
     public String getVisibleTagIds() { return visibleTagIds; }
