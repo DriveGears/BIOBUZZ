@@ -108,13 +108,13 @@ public class turretSubsystem {
      * the limit cuts its power (aiming exactly at a limit made it bounce: 20261222_120217_auto,
      * 303..344 ticks at flower2). Rollback: 0.
      */
-    public static final int LIMIT_TARGET_INSET_TICKS = 10;
+    public static int LIMIT_TARGET_INSET_TICKS = 10;   // Dashboard-tunable (flower2 test)
     /**
      * When the aim is in the unreachable sector, keep holding the stop the turret is already
      * at unless the aim is more than this far (by angle) from it; otherwise the turret swung
      * ~340 deg between stops on small aim changes (20261222_120217_auto). Rollback: 0.
      */
-    public static final int LIMIT_SWING_HOLD_TICKS = 30;
+    public static int LIMIT_SWING_HOLD_TICKS = 30;     // Dashboard-tunable (flower2 test)
     /** A true relative-position overrun stops all power until the turret is safely re-zeroed. */
     public static final int HARD_LIMIT_OVERRUN_TICKS = 25;
     public static final double MAX_TURRET_POWER = 0.90;

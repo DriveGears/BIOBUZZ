@@ -8,8 +8,8 @@ import java.util.List;
  * Scripted drive pattern for the turret tracking motion test (pure logic, no hardware).
  *
  * Each move step drives out to +amplitude, across to -amplitude and back to 0, measured from
- * where the step started (strafe: inches along the robot's starting sideways axis; turn: degrees
- * of heading change). It does not assume which motor sign moves which way: the side reached
+ * where the step started (strafe: inches along the robot's starting sideways axis; drive: inches
+ * along its starting forward axis; turn: degrees of heading change). It does not assume which motor sign moves which way: the side reached
  * first defines "+". Safety: a step stops the whole test if it goes SAFETY_MARGIN past its
  * amplitude, or if one leg takes longer than LEG_TIMEOUT_S (robot blocked or odometry dead).
  */
@@ -18,7 +18,7 @@ public final class MotionTestPlan {
     public static final double SAFETY_MARGIN_DEG = 30.0;
     public static final double LEG_TIMEOUT_S = 4.0;
 
-    public enum Kind { HOLD, STRAFE, TURN }
+    public enum Kind { HOLD, STRAFE, TURN, DRIVE }
 
     public static final class Step {
         public final Kind kind;
@@ -46,14 +46,20 @@ public final class MotionTestPlan {
                     String.format(java.util.Locale.US, "strafe_p%.2f", power));
         }
 
+        public static Step drive(double power, double amplitudeIn, int cycles) {
+            return new Step(Kind.DRIVE, power, amplitudeIn, cycles, 0,
+                    String.format(java.util.Locale.US, "drive_p%.2f", power));
+        }
+
         public static Step turn(double power, double amplitudeDeg, int cycles) {
             return new Step(Kind.TURN, power, amplitudeDeg, cycles, 0,
                     String.format(java.util.Locale.US, "turn_p%.2f", power));
         }
     }
 
-    /** What to send to the drive this loop. strafe/turn are mecanum inputs in -1..1. */
+    /** What to send to the drive this loop. forward/strafe/turn are mecanum inputs in -1..1. */
     public static final class Command {
+        public final double forward;
         public final double strafe;
         public final double turn;
         public final int stepIndex;
@@ -62,6 +68,12 @@ public final class MotionTestPlan {
         public final String abortReason;
 
         Command(double strafe, double turn, int stepIndex, int leg, boolean done, String abortReason) {
+            this(0, strafe, turn, stepIndex, leg, done, abortReason);
+        }
+
+        Command(double forward, double strafe, double turn, int stepIndex, int leg, boolean done,
+                String abortReason) {
+            this.forward = forward;
             this.strafe = strafe;
             this.turn = turn;
             this.stepIndex = stepIndex;
@@ -103,6 +115,32 @@ public final class MotionTestPlan {
         return Collections.unmodifiableList(s);
     }
 
+    /** Flower2 check, forward/back: the turret holds its far angle while the robot drives 12 in. */
+    public static List<Step> flower2ForwardBackPlan() {
+        List<Step> s = new ArrayList<>();
+        s.add(Step.hold(5.0));
+        s.add(Step.drive(0.35, 12, 2));
+        s.add(Step.hold(4.0));
+        s.add(Step.drive(0.55, 12, 2));
+        s.add(Step.hold(4.0));
+        return Collections.unmodifiableList(s);
+    }
+
+    /**
+     * Flower2 check, wrap-around: from a turret aim near +300 ticks, a 40 deg robot turn moves the
+     * aim ~85 ticks, past the +330 soft limit, so the turret must wrap to the negative side; the
+     * other direction brings it back into range. Slow, then faster. Holds measure settling.
+     */
+    public static List<Step> flower2WrapPlan() {
+        List<Step> s = new ArrayList<>();
+        s.add(Step.hold(4.0));
+        s.add(Step.turn(0.25, 40, 2));
+        s.add(Step.hold(4.0));
+        s.add(Step.turn(0.40, 40, 2));
+        s.add(Step.hold(4.0));
+        return Collections.unmodifiableList(s);
+    }
+
     private final List<Step> steps;
     private int stepIndex = -1;
     private double stepStartS;
@@ -123,7 +161,8 @@ public final class MotionTestPlan {
     /**
      * @param nowS          time in seconds
      * @param displacement  for STRAFE: inches from the step start along the starting sideways
-     *                      axis; for TURN: degrees of heading change since the step start.
+     *                      axis; for DRIVE: inches along the starting forward axis; for TURN:
+     *                      degrees of heading change since the step start.
      *                      Caller supplies the one matching the current step (see currentKind()).
      * @param poseValid     odometry is working; the test stops if not
      */
@@ -141,7 +180,7 @@ public final class MotionTestPlan {
         }
 
         if (!poseValid) return abort("odometry not valid during " + step.name);
-        double margin = step.kind == Kind.STRAFE ? SAFETY_MARGIN_IN : SAFETY_MARGIN_DEG;
+        double margin = step.kind == Kind.TURN ? SAFETY_MARGIN_DEG : SAFETY_MARGIN_IN;
         if (Math.abs(displacement) > step.amplitude + margin) {
             return abort(String.format(java.util.Locale.US,
                     "%s went %.1f past its %.0f limit", step.name, Math.abs(displacement), step.amplitude));
@@ -168,9 +207,11 @@ public final class MotionTestPlan {
             }
         }
         double cmd = direction * step.power;
-        return step.kind == Kind.STRAFE
-                ? new Command(cmd, 0, stepIndex, leg, false, null)
-                : new Command(0, cmd, stepIndex, leg, false, null);
+        switch (step.kind) {
+            case STRAFE: return new Command(0, cmd, 0, stepIndex, leg, false, null);
+            case DRIVE:  return new Command(cmd, 0, 0, stepIndex, leg, false, null);
+            default:     return new Command(0, 0, cmd, stepIndex, leg, false, null);
+        }
     }
 
     public Kind currentKind() {
