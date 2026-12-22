@@ -6,7 +6,7 @@
   "apk": "TeamCode/build/outputs/apk/debug/TeamCode-debug.apk",
   "hub_log_dir": "/sdcard/FIRST/biobuzz_logs",
   "main_branch": "master",
-  "approver": "nikitaartsim",
+  "approver": "nikitaartsim, Kayla0129, edwradical",
   "github_repo": "DriveGears/BIOBUZZ",
   "mac_wifi_interface": "en0"
 }

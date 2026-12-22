@@ -17,7 +17,7 @@ on master, re-upload those files to the claude.ai Project knowledge (and re-past
 have a checklist item reminding the lead.
 
 ## Admin bypass ("Merge without waiting for requirements")
-Admins (nikitaartsim, Kayla0129) can merge without approval, and that also skips the build
+Admins (nikitaartsim, Kayla0129, edwradical) can merge without approval, and that also skips the build
 check. Use it only when the build check has passed and no second reviewer is available, and
 never for competition code without an `OK` evidence line. GitHub records who bypassed.
 
